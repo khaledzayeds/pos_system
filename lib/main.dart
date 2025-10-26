@@ -1,43 +1,54 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'database/hive_service.dart';
+import 'adapters/product_adapter.dart';
 
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:prosto_pos/screens/main_navigation_screen.dart';
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
-// للـ RTL ودعم العربي
-void main() {
-  runApp(const ProstoApp());
+  // تهيئة Hive
+  await HiveService.init();
+
+  // تسجيل Adapters
+  if (!Hive.isAdapterRegistered(0)) {
+    Hive.registerAdapter(ProductAdapter());
+  }
+
+  runApp(const MyApp());
 }
 
-class ProstoApp extends StatelessWidget {
-  const ProstoApp({Key? key}) : super(key: key);
+class MyApp extends StatelessWidget {
+  const MyApp({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-  title: 'Prosto Clone',
-  theme: ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.green[700]!,
-      primary: Colors.green[700],
-      secondary: Colors.green[200],
-      background: Colors.white,
-    ),
-    useMaterial3: true,
-    fontFamily: 'Cairo', // هنضيف الخط العربي لاحقاً
-  ),
-  debugShowCheckedModeBanner: false,
-  locale: const Locale('ar'),
-  supportedLocales: const [Locale('ar'), Locale('en')],
-  localizationsDelegates: const [
-    GlobalMaterialLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-  ],
-  home: const MainNavigationScreen(),
-);
-
+      title: 'Prosto POS',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primarySwatch: Colors.teal,
+      ),
+      home: const TestScreen(),
+    );
   }
 }
 
-// هنعمل شاشة التنقل الرئيسية في الخطوة الجاية
+// شاشة اختبار مؤقتة
+class TestScreen extends Scaffold {
+  const TestScreen({Key? key}) : super(key: key);
 
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Hive Test'),
+      ),
+      body: Center(
+        child: Text(
+          'Hive initialized successfully! ✅',
+          style: TextStyle(fontSize: 24, color: Colors.green),
+        ),
+      ),
+    );
+  }
+}

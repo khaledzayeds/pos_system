@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/customers_provider.dart';
+import '../models/customer.dart';
+import 'add_customer_screen.dart';
 import 'add_sale_screen.dart';
 
 class SalesScreen extends StatefulWidget {
@@ -10,40 +14,7 @@ class SalesScreen extends StatefulWidget {
 
 class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
-
-  // قائمة فواتير وهمية (dummy)
-  List<Map<String, String>> dummyInvoices = [
-    {
-      'no': '1001',
-      'customer': 'عميل أحمد',
-      'date': '2025-10-20',
-      'total': '950',
-      'status': 'نقدي'
-    },
-    {
-      'no': '1002',
-      'customer': 'بيع لمحمود',
-      'date': '2025-10-19',
-      'total': '420',
-      'status': 'آجل'
-    },
-    {
-      'no': '1003',
-      'customer': 'Mostafa',
-      'date': '2025-10-16',
-      'total': '300',
-      'status': 'مرتجع'
-    },
-  ];
-
-  // Tabs
-  final List<String> tabs = [
-    'كل الفواتير',
-    'نقدي',
-    'آجل',
-    'مرتجع',
-    'أرشيف'
-  ];
+  final List<String> tabs = ['نقدي', 'آجل', 'مرتجع', 'العملاء'];
 
   @override
   void initState() {
@@ -57,67 +28,6 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
     super.dispose();
   }
 
-  void _comingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('قيد التطوير - Coming Soon')),
-    );
-  }
-
- void _addSale() {
-  Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => const AddSaleScreen()),
-  );
-}
-
-  void _invoiceOptionsDialog(Map<String, String> invoice) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('خيارات الفاتورة'),
-        content: Text('فاتورة رقم: ${invoice['no']} للعميل: ${invoice['customer']}'),
-        actions: [
-          TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('قيد التطوير: عرض الفاتورة!')),
-                );
-              },
-              child: const Text('عرض', style: TextStyle(color: Colors.teal))),
-          TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('قيد التطوير: تعديل!')),
-                );
-              },
-              child: const Text('تعديل', style: TextStyle(color: Colors.blue))),
-          TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('قيد التطوير: حذف!')),
-                );
-              },
-              child: const Text('حذف', style: TextStyle(color: Colors.red))),
-          TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('قيد التطوير: طباعة!')),
-                );
-              },
-              child: const Text('طباعة', style: TextStyle(color: Colors.orange))),
-          TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-              },
-              child: const Text('إلغاء')),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -129,6 +39,7 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
             labelColor: Colors.green[700],
             unselectedLabelColor: Colors.grey,
             indicatorColor: Colors.green[700],
+            isScrollable: true,
             tabs: tabs.map((e) => Tab(text: e)).toList(),
           ),
         ),
@@ -137,18 +48,24 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
           child: SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: _addSale,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddSaleScreen()),
+                );
+              },
               icon: Icon(Icons.point_of_sale, color: Colors.green[700]),
               label: Text(
                 'إضافة فاتورة بيع جديدة',
                 style: TextStyle(
-                  color: Colors.green[700], fontWeight: FontWeight.bold, fontSize: 16),
+                  color: Colors.green[700],
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16
+                ),
               ),
               style: OutlinedButton.styleFrom(
                 side: BorderSide(color: Colors.green[700]!),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                backgroundColor: Colors.white,
-                elevation: 0,
               ),
             ),
           ),
@@ -156,38 +73,134 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
         Expanded(
           child: TabBarView(
             controller: _tabController,
-            children: tabs.map((tabName) {
-              // تصفية حسب التاب أو اظهاره كما هو الآن
-              List<Map<String, String>> filtered = tabName == 'كل الفواتير'
-                  ? dummyInvoices
-                  : dummyInvoices.where((inv) => inv['status'] == tabName).toList();
-              return filtered.isEmpty
-                  ? const Center(child: Text('لا يوجد فواتير بعد.', style: TextStyle(fontSize: 18, color: Colors.grey)))
-                  : ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (ctx, i) {
-                        final invoice = filtered[i];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.green[700],
-                              child: Text(
-                                invoice['no']!,
-                                style: const TextStyle(color: Colors.white),
+            children: [
+              _buildInvoicesTab('نقدي'),
+              _buildInvoicesTab('آجل'),
+              _buildInvoicesTab('مرتجع'),
+              _buildCustomersTab(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInvoicesTab(String status) {
+    return const Center(
+      child: Text(
+        'لا يوجد فواتير بعد',
+        style: TextStyle(fontSize: 18, color: Colors.grey)
+      )
+    );
+  }
+
+  Widget _buildCustomersTab() {
+    final provider = context.watch<CustomersProvider>();
+    
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: OutlinedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AddCustomerScreen()),
+              );
+            },
+            icon: Icon(Icons.person_add, color: Colors.green[700]),
+            label: Text(
+              'إضافة عميل جديد',
+              style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.bold),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: Colors.green[700]!),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ),
+        Expanded(
+          child: provider.customers.isEmpty
+              ? const Center(
+                  child: Text('لا يوجد عملاء بعد', style: TextStyle(fontSize: 18, color: Colors.grey)),
+                )
+              : ListView.builder(
+                  itemCount: provider.customers.length,
+                  itemBuilder: (context, i) {
+                    final customer = provider.customers[i];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: customer.balance >= 0 ? Colors.green : Colors.red,
+                          child: Text(
+                            customer.name[0].toUpperCase(),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                        title: Text(customer.name),
+                        subtitle: Text('الهاتف: ${customer.phone ?? "لا يوجد"}'),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${customer.balance.toStringAsFixed(2)} ج',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: customer.balance >= 0 ? Colors.green : Colors.red,
                               ),
                             ),
-                            title: Text('${invoice['customer']}'),
-                            subtitle: Text('تاريخ: ${invoice['date']}  – إجمالي: ${invoice['total']} جنيه'),
-                            trailing: Text(invoice['status'] ?? '', style: TextStyle(fontSize: 13, color: Colors.green[700])),
-                            onTap: () => _invoiceOptionsDialog(invoice),
-                          ),
-                        );
-                      });
-            }).toList(),
-          ),
-        )
+                            Text(customer.balanceStatus, style: const TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                        onTap: () => _showCustomerOptions(customer),
+                      ),
+                    );
+                  },
+                ),
+        ),
       ],
+    );
+  }
+
+  void _showCustomerOptions(Customer customer) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('خيارات العميل'),
+        content: Text('العميل: ${customer.name}'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddCustomerScreen(customer: customer),
+                ),
+              );
+            },
+            child: const Text('تعديل'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final provider = context.read<CustomersProvider>();
+              final success = await provider.deleteCustomer(customer.id);
+              if (success && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم الحذف بنجاح')),
+                );
+              }
+            },
+            child: const Text('حذف', style: TextStyle(color: Colors.red)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -17,21 +17,15 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   
-  # Database - Hive
   hive: ^2.2.3
   hive_flutter: ^1.1.0
-  
-  # Export
   excel: ^4.0.3
-  
-  # Utilities
   uuid: ^4.2.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^2.0.0
-  analyzer: ^6.10.0
 
 flutter:
   uses-material-design: true

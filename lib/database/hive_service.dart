@@ -1,33 +1,53 @@
 import 'package:hive_flutter/hive_flutter.dart';
 
 class HiveService {
-  // أسماء الـBoxes
   static const String productsBox = 'products';
   static const String customersBox = 'customers';
   static const String suppliersBox = 'suppliers';
   static const String invoicesBox = 'invoices';
-  static const String invoiceItemsBox = 'invoice_items';
+  static const String invoiceItemsBox = 'invoiceitems';
+  static const String purchasesBox = 'purchases';
+  static const String purchaseItemsBox = 'purchaseitems';
   static const String settingsBox = 'settings';
 
-  // تهيئة Hive
   static Future<void> init() async {
     await Hive.initFlutter();
     
-    // فتح الـBoxes
-    await Hive.openBox(productsBox);
-    await Hive.openBox(customersBox);
-    await Hive.openBox(suppliersBox);
-    await Hive.openBox(invoicesBox);
-    await Hive.openBox(invoiceItemsBox);
-    await Hive.openBox(settingsBox);
+    // فتح كل الصناديق بشكل آمن
+    try {
+      if (!Hive.isBoxOpen('products')) {
+        await Hive.openBox('products');
+      }
+      if (!Hive.isBoxOpen('customers')) {
+        await Hive.openBox('customers');
+      }
+      if (!Hive.isBoxOpen('suppliers')) {
+        await Hive.openBox('suppliers');
+      }
+      if (!Hive.isBoxOpen('invoices')) {
+        await Hive.openBox('invoices');
+      }
+      if (!Hive.isBoxOpen('invoiceitems')) {
+        await Hive.openBox('invoiceitems');
+      }
+      if (!Hive.isBoxOpen('purchases')) {
+        await Hive.openBox('purchases');
+      }
+      if (!Hive.isBoxOpen('purchaseitems')) {
+        await Hive.openBox('purchaseitems');
+      }
+      if (!Hive.isBoxOpen('settings')) {
+        await Hive.openBox('settings');
+      }
+    } catch (e) {
+      print('Error opening Hive boxes: $e');
+    }
   }
 
-  // الحصول على Box معين
   static Box getBox(String boxName) {
     return Hive.box(boxName);
   }
 
-  // إغلاق كل الـBoxes
   static Future<void> closeAll() async {
     await Hive.close();
   }

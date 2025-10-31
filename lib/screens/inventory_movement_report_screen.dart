@@ -1,146 +1,334 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/invoices_provider.dart';
+import '../providers/products_provider.dart';
 
 class InventoryMovementReportScreen extends StatefulWidget {
   const InventoryMovementReportScreen({Key? key}) : super(key: key);
 
   @override
-  State<InventoryMovementReportScreen> createState() =>
-      _InventoryMovementReportScreenState();
+  State<InventoryMovementReportScreen> createState() => _InventoryMovementReportScreenState();
 }
 
-class _InventoryMovementReportScreenState
-    extends State<InventoryMovementReportScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _InventoryMovementReportScreenState extends State<InventoryMovementReportScreen> {
+  DateTimeRange? _selectedDateRange;
+  String? _selectedProductId;
+  String _movementType = 'الكل'; // الكل، مبيعات، مشتريات، مرتجعات
 
-  // بيانات حركة المخزون تجريبية
-  final List<Map<String, dynamic>> inventoryData = [
-    {
-      'date': '2025-10-24',
-      'product': 'منتج 1',
-      'type': 'وارد', // وارد/صادر/جرد/تسوية
-      'quantity': 50,
-      'note': 'شراء من مورد محمد',
-    },
-    {
-      'date': '2025-10-24',
-      'product': 'منتج 2',
-      'type': 'صادر',
-      'quantity': 30,
-      'note': 'بيع لعميل أحمد',
-    },
-    {
-      'date': '2025-10-23',
-      'product': 'منتج 1',
-      'type': 'صادر',
-      'quantity': 15,
-      'note': 'بيع لعميل صالح',
-    },
-    {
-      'date': '2025-10-22',
-      'product': 'منتج 3',
-      'type': 'وارد',
-      'quantity': 100,
-      'note': 'شراء من شركة الاستيراد',
-    },
-    {
-      'date': '2025-10-21',
-      'product': 'منتج 2',
-      'type': 'جرد',
-      'quantity': 5,
-      'note': 'تسوية جرد شهري',
-    },
-    {
-      'date': '2025-10-20',
-      'product': 'منتج 1',
-      'type': 'وارد',
-      'quantity': 25,
-      'note': 'إرجاع من عميل',
-    },
-  ];
-
-  final List<String> tabs = ['كل الحركات', 'وارد', 'صادر', 'جرد/تسوية'];
+  final List<String> _movementTypes = ['الكل', 'مبيعات', 'مشتريات', 'مرتجعات'];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: tabs.length, vsync: this);
+    _selectedDateRange = DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 30)),
+      end: DateTime.now(),
+    );
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: _selectedDateRange,
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(primary: Colors.brown[700]!),
+          ),
+          child: child!,
+        );
+      },
+    );
+    
+    if (picked != null) {
+      setState(() => _selectedDateRange = picked);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalIn = inventoryData
-        .where((row) => row['type'] == 'وارد')
-        .fold<num>(0, (a, b) => a + b['quantity']);
-    final totalOut = inventoryData
-        .where((row) => row['type'] == 'صادر')
-        .fold<num>(0, (a, b) => a + b['quantity']);
-    final totalAdjustment = inventoryData
-        .where((row) => row['type'] == 'جرد')
-        .fold<num>(0, (a, b) => a + b['quantity']);
+    final invoicesProvider = context.watch<InvoicesProvider>();
+    final productsProvider = context.watch<ProductsProvider>();
+
+    // فلترة الفواتير حسب الفترة
+    var filteredInvoices = invoicesProvider.invoices.where((inv) {
+      if (_selectedDateRange != null) {
+        if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !inv.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // جمع حركات المخزون
+    List<Map<String, dynamic>> movements = [];
+
+    for (var invoice in filteredInvoices) {
+      final items = invoicesProvider.getInvoiceItems(invoice.id);
+      
+      for (var item in items) {
+        // فلترة حسب المنتج
+        if (_selectedProductId != null && item.productId != _selectedProductId) {
+          continue;
+        }
+
+        String movementType;
+        String sign;
+        
+        if (invoice.type.startsWith('شراء')) {
+          if (invoice.type.contains('مرتجع')) {
+            movementType = 'مرتجع شراء';
+            sign = '-';
+          } else {
+            movementType = 'شراء';
+            sign = '+';
+          }
+        } else {
+          if (invoice.type == 'مرتجع') {
+            movementType = 'مرتجع بيع';
+            sign = '+';
+          } else {
+            movementType = 'بيع';
+            sign = '-';
+          }
+        }
+
+        // فلترة حسب نوع الحركة
+        if (_movementType != 'الكل') {
+          if (_movementType == 'مبيعات' && movementType != 'بيع') continue;
+          if (_movementType == 'مشتريات' && movementType != 'شراء') continue;
+          if (_movementType == 'مرتجعات' && !movementType.contains('مرتجع')) continue;
+        }
+
+        movements.add({
+          'date': invoice.date,
+          'invoiceNo': invoice.invoiceNo,
+          'productId': item.productId,
+          'productName': item.productName,
+          'type': movementType,
+          'sign': sign,
+          'quantity': item.quantity,
+          'price': item.price,
+          'amount': item.amount,
+        });
+      }
+    }
+
+    // ترتيب حسب التاريخ (الأحدث أولاً)
+    movements.sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+
+    // حسابات إحصائية
+    final totalIn = movements
+        .where((m) => m['sign'] == '+')
+        .fold<int>(0, (sum, m) => sum + (m['quantity'] as int));
+    
+    final totalOut = movements
+        .where((m) => m['sign'] == '-')
+        .fold<int>(0, (sum, m) => sum + (m['quantity'] as int));
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('تقرير حركة المخزون'),
-        backgroundColor: Colors.orange[700],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabs: tabs.map((e) => Tab(text: e)).toList(),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: تصدير Excel'))),
-            icon: const Icon(Icons.file_download),
-          ),
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: طباعة'))),
-            icon: const Icon(Icons.print),
-          ),
-        ],
+        backgroundColor: Colors.brown[700],
       ),
       body: Column(
         children: [
-          // كروت ملخص
-          Padding(
+          // الفلاتر
+          Container(
+            color: Colors.grey[100],
             padding: const EdgeInsets.all(12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _summaryCard(
-                      'إجمالي الوارد', '$totalIn', Colors.green),
-                  _summaryCard(
-                      'إجمالي الصادر', '$totalOut', Colors.red),
-                  _summaryCard('التسويات', '$totalAdjustment',
-                      Colors.orange),
-                  _summaryCard('عدد الحركات',
-                      inventoryData.length.toString(), Colors.blue),
-                ],
-              ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickDateRange,
+                        icon: const Icon(Icons.date_range, size: 18),
+                        label: Text(
+                          _selectedDateRange == null
+                              ? 'اختر الفترة'
+                              : '${_selectedDateRange!.start.day}/${_selectedDateRange!.start.month}/${_selectedDateRange!.start.year} - ${_selectedDateRange!.end.day}/${_selectedDateRange!.end.month}/${_selectedDateRange!.end.year}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.brown[700],
+                          side: BorderSide(color: Colors.brown[700]!),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        decoration: InputDecoration(
+                          labelText: 'نوع الحركة',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          filled: true,
+                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: Colors.brown[700]),
+                        ),
+                        value: _movementType,
+                        items: _movementTypes.map((type) {
+                          return DropdownMenuItem(value: type, child: Text(type));
+                        }).toList(),
+                        onChanged: (val) => setState(() => _movementType = val!),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        decoration: InputDecoration(
+                          labelText: 'المنتج',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          filled: true,
+                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: Colors.brown[700]),
+                        ),
+                        value: _selectedProductId,
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('الكل')),
+                          ...productsProvider.products.map((p) {
+                            return DropdownMenuItem(value: p.id, child: Text(p.name));
+                          }),
+                        ],
+                        onChanged: (val) => setState(() => _selectedProductId = val),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const Divider(height: 1),
-          // TabBarView
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
+
+          // الإحصائيات
+          Container(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                buildInventoryList(inventoryData),
-                buildInventoryList(
-                    inventoryData.where((row) => row['type'] == 'وارد').toList()),
-                buildInventoryList(
-                    inventoryData.where((row) => row['type'] == 'صادر').toList()),
-                buildInventoryList(
-                    inventoryData.where((row) => row['type'] == 'جرد').toList()),
+                Expanded(
+                  child: _buildStatCard(
+                    'إجمالي الوارد',
+                    '$totalIn',
+                    Colors.green,
+                    Icons.arrow_downward,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    'إجمالي الصادر',
+                    '$totalOut',
+                    Colors.red,
+                    Icons.arrow_upward,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    'الصافي',
+                    '${totalIn - totalOut}',
+                    Colors.blue,
+                    Icons.balance,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const Divider(height: 1),
+
+          // قائمة الحركات
+          Expanded(
+            child: movements.isEmpty
+                ? const Center(
+                    child: Text(
+                      'لا توجد حركات في الفترة المحددة',
+                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: movements.length,
+                    itemBuilder: (ctx, i) {
+                      final movement = movements[i];
+                      final date = movement['date'] as DateTime;
+                      
+                      return Card(
+                        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: movement['sign'] == '+'
+                                ? Colors.green[700]
+                                : Colors.red[700],
+                            child: Icon(
+                              movement['sign'] == '+' ? Icons.add : Icons.remove,
+                              color: Colors.white,
+                            ),
+                          ),
+                          title: Text(
+                            movement['productName'] as String,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            '${date.day}/${date.month}/${date.year} - ${movement['type']} - فاتورة #${movement['invoiceNo']}',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${movement['sign']}${movement['quantity']}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                  color: movement['sign'] == '+' ? Colors.green : Colors.red,
+                                ),
+                              ),
+                              Text(
+                                '${(movement['amount'] as double).toStringAsFixed(2)} ج',
+                                style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+
+          // الإجمالي في الأسفل
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.brown[50],
+              border: Border(top: BorderSide(color: Colors.brown[200]!)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'عدد الحركات: ${movements.length}',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  'الصافي: ${totalIn - totalOut}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.brown[700],
+                  ),
+                ),
               ],
             ),
           ),
@@ -149,102 +337,35 @@ class _InventoryMovementReportScreenState
     );
   }
 
-  Widget buildInventoryList(List<Map<String, dynamic>> filteredData) {
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        Container(
-          color: Colors.grey[200],
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-          child: const Row(
-            children: [
-              Expanded(flex: 2, child: Text('التاريخ', textAlign: TextAlign.center)),
-              Expanded(flex: 3, child: Text('المنتج', textAlign: TextAlign.center)),
-              Expanded(flex: 2, child: Text('النوع', textAlign: TextAlign.center)),
-              Expanded(flex: 2, child: Text('الكمية', textAlign: TextAlign.center)),
-              Expanded(flex: 3, child: Text('ملاحظات', textAlign: TextAlign.center)),
-            ],
-          ),
-        ),
-        ...filteredData.map(
-          (row) => Card(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                      flex: 2,
-                      child:
-                          Text('${row['date']}', textAlign: TextAlign.center)),
-                  Expanded(
-                      flex: 3,
-                      child: Text('${row['product']}',
-                          textAlign: TextAlign.center)),
-                  Expanded(
-                    flex: 2,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: row['type'] == 'وارد'
-                            ? Colors.green.withOpacity(0.2)
-                            : row['type'] == 'صادر'
-                                ? Colors.red.withOpacity(0.2)
-                                : Colors.orange.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${row['type']}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: row['type'] == 'وارد'
-                              ? Colors.green[800]
-                              : row['type'] == 'صادر'
-                                  ? Colors.red[800]
-                                  : Colors.orange[800],
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+  Widget _buildStatCard(String title, String value, Color color, IconData icon) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: color, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 12, color: Colors.grey[700]),
                   ),
-                  Expanded(
-                      flex: 2,
-                      child: Text('${row['quantity']}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontWeight: FontWeight.bold))),
-                  Expanded(
-                      flex: 3,
-                      child: Text('${row['note']}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: Colors.grey[700]))),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: color,
               ),
             ),
-          ),
-        )
-      ],
-    );
-  }
-
-  Widget _summaryCard(String title, String value, Color color) {
-    return Card(
-      margin: const EdgeInsetsDirectional.only(end: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-      elevation: 1.5,
-      child: Container(
-        width: 110,
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.bold, color: color)),
-            Text(title,
-                style: const TextStyle(fontSize: 11),
-                textAlign: TextAlign.center),
           ],
         ),
       ),

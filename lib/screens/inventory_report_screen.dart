@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/products_provider.dart';
+import '../models/product.dart';
 
 class InventoryReportScreen extends StatefulWidget {
   const InventoryReportScreen({Key? key}) : super(key: key);
@@ -7,149 +10,372 @@ class InventoryReportScreen extends StatefulWidget {
   State<InventoryReportScreen> createState() => _InventoryReportScreenState();
 }
 
-class _InventoryReportScreenState extends State<InventoryReportScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _InventoryReportScreenState extends State<InventoryReportScreen> {
+  String _selectedFilter = 'الكل';
+  String? _selectedCategory;
+  String _searchQuery = '';
+  String _sortBy = 'الاسم';
 
-  // بيانات المخزون (تجريبية)
-  final List<Map<String, dynamic>> inventoryData = [
-    {
-      'product': 'منتج 1',
-      'category': 'فئة أ',
-      'quantity': 120,
-      'minQuantity': 50,
-      'price': 70.0,
-      'totalValue': 8400.0,
-    },
-    {
-      'product': 'منتج 2',
-      'category': 'فئة أ',
-      'quantity': 25,
-      'minQuantity': 30,
-      'price': 90.0,
-      'totalValue': 2250.0,
-    },
-    {
-      'product': 'منتج 3',
-      'category': 'فئة ب',
-      'quantity': 200,
-      'minQuantity': 100,
-      'price': 125.0,
-      'totalValue': 25000.0,
-    },
-    {
-      'product': 'منتج 4',
-      'category': 'فئة ب',
-      'quantity': 5,
-      'minQuantity': 20,
-      'price': 150.0,
-      'totalValue': 750.0,
-    },
-    {
-      'product': 'منتج 5',
-      'category': 'فئة ج',
-      'quantity': 80,
-      'minQuantity': 40,
-      'price': 45.0,
-      'totalValue': 3600.0,
-    },
-    {
-      'product': 'منتج 6',
-      'category': 'فئة ج',
-      'quantity': 0,
-      'minQuantity': 10,
-      'price': 200.0,
-      'totalValue': 0.0,
-    },
-  ];
-
-  final List<String> tabs = ['كل المنتجات', 'ناقص', 'نفذ'];
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: tabs.length, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
+  final List<String> _filters = ['الكل', 'متوفر', 'ناقص', 'نفذ'];
+  final List<String> _sortOptions = ['الاسم', 'الكمية', 'القيمة'];
 
   @override
   Widget build(BuildContext context) {
-    final totalItems = inventoryData.length;
-    final totalQuantity =
-        inventoryData.fold<int>(0, (a, b) => a + (b['quantity'] as int));
-    final totalValue = inventoryData.fold<double>(
-        0.0, (a, b) => a + (b['totalValue'] as double));
-    final lowStock = inventoryData
-        .where((item) =>
-            (item['quantity'] as int) < (item['minQuantity'] as int) &&
-            (item['quantity'] as int) > 0)
-        .length;
-    final outOfStock =
-        inventoryData.where((item) => (item['quantity'] as int) == 0).length;
+    final productsProvider = context.watch<ProductsProvider>();
+    
+    // الحصول على الأقسام الفريدة
+    final categories = productsProvider.products
+        .map((p) => p.category ?? 'غير مصنف')
+        .toSet()
+        .toList()..sort();
+
+    // فلترة المنتجات
+    var filteredProducts = productsProvider.products.where((product) {
+      // فلترة حسب البحث
+      if (_searchQuery.isNotEmpty) {
+        if (!product.name.toLowerCase().contains(_searchQuery.toLowerCase())) {
+          return false;
+        }
+      }
+
+      // فلترة حسب القسم
+      if (_selectedCategory != null) {
+        if ((product.category ?? 'غير مصنف') != _selectedCategory) {
+          return false;
+        }
+      }
+
+      // فلترة حسب الحالة
+      switch (_selectedFilter) {
+        case 'متوفر':
+          return product.quantity > product.minStock;
+        case 'ناقص':
+          return product.quantity > 0 && product.quantity <= product.minStock;
+        case 'نفذ':
+          return product.quantity == 0;
+        default:
+          return true;
+      }
+    }).toList();
+
+    // الترتيب
+    switch (_sortBy) {
+      case 'الاسم':
+        filteredProducts.sort((a, b) => a.name.compareTo(b.name));
+        break;
+      case 'الكمية':
+        filteredProducts.sort((a, b) => b.quantity.compareTo(a.quantity));
+        break;
+      case 'القيمة':
+        filteredProducts.sort((a, b) => 
+          (b.quantity * b.salePrice).compareTo(a.quantity * a.salePrice));
+        break;
+    }
+
+    // حسابات إحصائية
+    final totalProducts = filteredProducts.length;
+    final totalQuantity = filteredProducts.fold<int>(0, (sum, p) => sum + p.quantity);
+    final totalValue = filteredProducts.fold<double>(0, (sum, p) => sum + (p.quantity * p.salePrice));
+    final totalCost = filteredProducts.fold<double>(0, (sum, p) => sum + (p.quantity * p.purchasePrice));
+    final outOfStock = filteredProducts.where((p) => p.quantity == 0).length;
+    final lowStock = filteredProducts.where((p) => p.isLowStock && p.quantity > 0).length;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('تقرير جرد المخزون'),
         backgroundColor: Colors.brown[700],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: tabs.map((e) => Tab(text: e)).toList(),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: تصدير Excel'))),
-            icon: const Icon(Icons.file_download),
-          ),
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: طباعة'))),
-            icon: const Icon(Icons.print),
-          ),
-        ],
       ),
       body: Column(
         children: [
-          // كروت ملخص
-          Padding(
+          // الفلاتر
+          Container(
+            color: Colors.grey[100],
             padding: const EdgeInsets.all(12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _summaryCard(
-                      'عدد الأصناف', totalItems.toString(), Colors.blue),
-                  _summaryCard('إجمالي الكميات', totalQuantity.toString(),
-                      Colors.teal),
-                  _summaryCard('قيمة المخزون',
-                      totalValue.toStringAsFixed(0), Colors.green),
-                  _summaryCard('ناقص', lowStock.toString(), Colors.orange),
-                  _summaryCard('نفذ', outOfStock.toString(), Colors.red),
-                ],
-              ),
+            child: Column(
+              children: [
+                // شريط البحث
+                TextField(
+                  decoration: InputDecoration(
+                    hintText: 'ابحث عن منتج...',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                  ),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        decoration: InputDecoration(
+                          labelText: 'الحالة',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          filled: true,
+                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: Colors.brown[700]),
+                        ),
+                        value: _selectedFilter,
+                        items: _filters.map((filter) {
+                          return DropdownMenuItem(value: filter, child: Text(filter));
+                        }).toList(),
+                        onChanged: (val) => setState(() => _selectedFilter = val!),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        decoration: InputDecoration(
+                          labelText: 'القسم',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          filled: true,
+                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: Colors.brown[700]),
+                        ),
+                        value: _selectedCategory,
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('الكل')),
+                          ...categories.map((cat) {
+                            return DropdownMenuItem(value: cat, child: Text(cat));
+                          }),
+                        ],
+                        onChanged: (val) => setState(() => _selectedCategory = val),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        decoration: InputDecoration(
+                          labelText: 'ترتيب',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          filled: true,
+                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: Colors.brown[700]),
+                        ),
+                        value: _sortBy,
+                        items: _sortOptions.map((sort) {
+                          return DropdownMenuItem(value: sort, child: Text(sort));
+                        }).toList(),
+                        onChanged: (val) => setState(() => _sortBy = val!),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const Divider(height: 1),
-          // TabBarView
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
+
+          // الإحصائيات
+          Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
               children: [
-                buildInventoryList(inventoryData),
-                buildInventoryList(inventoryData
-                    .where((item) =>
-                        (item['quantity'] as int) <
-                            (item['minQuantity'] as int) &&
-                        (item['quantity'] as int) > 0)
-                    .toList()),
-                buildInventoryList(inventoryData
-                    .where((item) => (item['quantity'] as int) == 0)
-                    .toList()),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatCard(
+                        'عدد المنتجات',
+                        '$totalProducts',
+                        Colors.purple,
+                        Icons.inventory_2,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildStatCard(
+                        'إجمالي الكميات',
+                        '$totalQuantity',
+                        Colors.blue,
+                        Icons.format_list_numbered,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatCard(
+                        'قيمة المخزون',
+                        '${totalValue.toStringAsFixed(2)} ج',
+                        Colors.green,
+                        Icons.attach_money,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildStatCard(
+                        'تكلفة المخزون',
+                        '${totalCost.toStringAsFixed(2)} ج',
+                        Colors.teal,
+                        Icons.shopping_basket,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatCard(
+                        'منتجات نفذت',
+                        '$outOfStock',
+                        Colors.red,
+                        Icons.error,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildStatCard(
+                        'منتجات ناقصة',
+                        '$lowStock',
+                        Colors.orange,
+                        Icons.warning,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const Divider(height: 1),
+
+          // قائمة المنتجات
+          Expanded(
+            child: filteredProducts.isEmpty
+                ? const Center(
+                    child: Text(
+                      'لا توجد منتجات',
+                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: filteredProducts.length,
+                    itemBuilder: (ctx, i) {
+                      final product = filteredProducts[i];
+                      final productValue = product.quantity * product.salePrice;
+                      
+                      return Card(
+                        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: ExpansionTile(
+                          leading: CircleAvatar(
+                            backgroundColor: product.quantity == 0
+                                ? Colors.red
+                                : product.isLowStock
+                                    ? Colors.orange
+                                    : Colors.green,
+                            child: Text(
+                              product.name[0].toUpperCase(),
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          title: Text(
+                            product.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            'القسم: ${product.category ?? 'غير مصنف'}',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${product.quantity}',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: product.quantity == 0
+                                      ? Colors.red
+                                      : product.isLowStock
+                                          ? Colors.orange
+                                          : Colors.green,
+                                ),
+                              ),
+                              Text(
+                                product.stockStatus,
+                                style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                children: [
+                                  _buildDetailRow('الباركود', product.barcode ?? '-'),
+                                  const Divider(),
+                                  _buildDetailRow('الكمية المتاحة', '${product.quantity}'),
+                                  const Divider(),
+                                  _buildDetailRow('الحد الأدنى', '${product.minStock}'),
+                                  const Divider(),
+                                  _buildDetailRow('سعر الشراء', '${product.purchasePrice.toStringAsFixed(2)} ج'),
+                                  const Divider(),
+                                  _buildDetailRow('سعر البيع', '${product.salePrice.toStringAsFixed(2)} ج'),
+                                  const Divider(),
+                                  _buildDetailRow('قيمة المخزون', '${productValue.toStringAsFixed(2)} ج', isBold: true),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+
+          // الإجمالي في الأسفل
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.brown[50],
+              border: Border(top: BorderSide(color: Colors.brown[200]!)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'عدد المنتجات: $totalProducts',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      'إجمالي الكميات: $totalQuantity',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'قيمة المخزون',
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    ),
+                    Text(
+                      '${totalValue.toStringAsFixed(2)} ج',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.brown[700],
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -158,150 +384,63 @@ class _InventoryReportScreenState extends State<InventoryReportScreen>
     );
   }
 
-  Widget buildInventoryList(List<Map<String, dynamic>> filteredData) {
-    if (filteredData.isEmpty) {
-      return const Center(
-        child: Text('لا توجد منتجات في هذه الفئة',
-            style: TextStyle(fontSize: 16, color: Colors.grey)),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        Container(
-          color: Colors.grey[200],
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-          child: const Row(
-            children: [
-              Expanded(
-                  flex: 3,
-                  child: Text('اسم المنتج', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2, child: Text('الفئة', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2,
-                  child: Text('الكمية المتوفرة', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2,
-                  child: Text('الحد الأدنى', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2, child: Text('السعر', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2,
-                  child: Text('القيمة الإجمالية', textAlign: TextAlign.center)),
-              Expanded(
-                  flex: 2, child: Text('الحالة', textAlign: TextAlign.center)),
-            ],
-          ),
-        ),
-        ...filteredData.map(
-          (item) {
-            final quantity = item['quantity'] as int;
-            final minQuantity = item['minQuantity'] as int;
-            String status = 'جيد';
-            Color statusColor = Colors.green;
-
-            if (quantity == 0) {
-              status = 'نفذ';
-              statusColor = Colors.red;
-            } else if (quantity < minQuantity) {
-              status = 'ناقص';
-              statusColor = Colors.orange;
-            }
-
-            return Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                        flex: 3,
-                        child: Text('${item['product']}',
-                            textAlign: TextAlign.center,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold))),
-                    Expanded(
-                        flex: 2,
-                        child: Text('${item['category']}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.grey[700]))),
-                    Expanded(
-                      flex: 2,
-                      child: Text('$quantity',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: statusColor)),
-                    ),
-                    Expanded(
-                        flex: 2,
-                        child: Text('$minQuantity',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.grey[600]))),
-                    Expanded(
-                        flex: 2,
-                        child: Text('${item['price']}',
-                            textAlign: TextAlign.center)),
-                    Expanded(
-                        flex: 2,
-                        child: Text(
-                            (item['totalValue'] as double).toStringAsFixed(0),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.teal))),
-                    Expanded(
-                      flex: 2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: statusColor.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          status,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: statusColor,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+  Widget _buildStatCard(String title, String value, Color color, IconData icon) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: color, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: color,
               ),
-            );
-          },
-        )
-      ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _summaryCard(String title, String value, Color color) {
-    return Card(
-      margin: const EdgeInsetsDirectional.only(end: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-      elevation: 1.5,
-      child: Container(
-        width: 110,
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.bold, color: color)),
-            Text(title,
-                style: const TextStyle(fontSize: 11),
-                textAlign: TextAlign.center),
-          ],
-        ),
+  Widget _buildDetailRow(String label, String value, {bool isBold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: Colors.grey[700],
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
       ),
     );
   }

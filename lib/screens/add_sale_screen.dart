@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../providers/products_provider.dart';
 import '../providers/customers_provider.dart';
+import '../providers/invoices_provider.dart';
 import '../models/product.dart';
 import '../models/customer.dart';
 
@@ -17,15 +18,17 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
   String? selectedCustomerId;
   String invoiceType = 'نقدي';
   DateTime invoiceDate = DateTime.now();
+  final _notesController = TextEditingController();
+  bool _isSaving = false;
   
-  // 6 صفوف جاهزة في البداية
+  final List<String> invoiceTypes = ['نقدي', 'آجل', 'مرتجع'];
+  
   List<Map<String, dynamic>> lineItems = List.generate(6, (index) => {
     'productController': TextEditingController(),
     'descController': TextEditingController(),
     'qtyController': TextEditingController(text: '1'),
     'priceController': TextEditingController(),
     'selectedProduct': null,
-    'amount': 0.0,
   });
 
   double get total {
@@ -38,6 +41,7 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
 
   @override
   void dispose() {
+    _notesController.dispose();
     for (var item in lineItems) {
       (item['productController'] as TextEditingController).dispose();
       (item['descController'] as TextEditingController).dispose();
@@ -56,6 +60,135 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
     });
   }
 
+  Future<void> _saveInvoice() async {
+    if (_isSaving) return;
+
+    final customersProvider = context.read<CustomersProvider>();
+    final productsProvider = context.read<ProductsProvider>();
+    final invoicesProvider = context.read<InvoicesProvider>();
+
+    if (selectedCustomerId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب اختيار عميل'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    List<Map<String, dynamic>> validItems = [];
+    for (var item in lineItems) {
+      final product = item['selectedProduct'] as Product?;
+      final qty = int.tryParse(item['qtyController'].text) ?? 0;
+      final price = double.tryParse(item['priceController'].text) ?? 0;
+
+      if (product != null && qty > 0 && price > 0) {
+        // للبيع العادي: تحقق من الكمية المتاحة
+        if (invoiceType != 'مرتجع' && product.quantity < qty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('المنتج "${product.name}" غير متوفر بالكمية المطلوبة. المتاح: ${product.quantity}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+
+        validItems.add({
+          'productId': product.id,
+          'productName': product.name,
+          'description': item['descController'].text,
+          'quantity': qty,
+          'price': price,
+          'amount': qty * price,
+        });
+      }
+    }
+
+    if (validItems.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب إضافة منتج واحد على الأقل'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    final customer = customersProvider.getCustomerById(selectedCustomerId!);
+
+    final result = await invoicesProvider.saveInvoice(
+      customerId: selectedCustomerId!,
+      customerName: customer?.name ?? '',
+      type: invoiceType,
+      items: validItems,
+      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+    );
+
+    if (result['success']) {
+      // تحديث المخزون
+      for (var item in validItems) {
+        final product = productsProvider.getProductById(item['productId']);
+        if (product != null) {
+          // لو مرتجع: نضيف الكمية، لو بيع عادي: نخصم الكمية
+          int newQty = invoiceType == 'مرتجع' 
+              ? product.quantity + (item['quantity'] as int)
+              : product.quantity - (item['quantity'] as int);
+          
+          await productsProvider.updateQuantity(product.id, newQty);
+        }
+      }
+
+      // تحديث رصيد العميل
+      if (customer != null) {
+        if (invoiceType == 'آجل') {
+          customer.balance -= total;
+        } else if (invoiceType == 'مرتجع') {
+          customer.balance += total;
+        }
+        await customersProvider.updateCustomer(customer);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('تم حفظ الفاتورة رقم ${result['invoiceNo']} بنجاح'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result['message']), backgroundColor: Colors.red),
+        );
+      }
+    }
+
+    setState(() => _isSaving = false);
+  }
+
+  void _confirmCancel() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الإلغاء'),
+        content: const Text('هل تريد إلغاء الفاتورة والعودة؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.pop(context);
+            },
+            child: const Text('نعم', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final productsProvider = context.watch<ProductsProvider>();
@@ -69,21 +202,29 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
         title: const Text('فاتورة بيع جديدة'),
         backgroundColor: Colors.green[700],
         actions: [
-          IconButton(
-            icon: const Icon(Icons.save),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قيد التطوير: سيتم الحفظ')),
-              );
-            },
-          ),
+          if (_isSaving)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16.0),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.save),
+              onPressed: _saveInvoice,
+              tooltip: 'حفظ الفاتورة',
+            ),
         ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            // معلومات الفاتورة والعميل
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -127,7 +268,7 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
                         const SizedBox(width: 8),
                         DropdownButton<String>(
                           value: invoiceType,
-                          items: ['نقدي', 'آجل']
+                          items: invoiceTypes
                               .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                               .toList(),
                           onChanged: (v) => setState(() => invoiceType = v!),
@@ -141,7 +282,6 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
             
             const SizedBox(height: 16),
             
-            // جدول المنتجات
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -188,12 +328,19 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
                                 itemBuilder: (context, Product product) {
                                   return ListTile(
                                     title: Text(product.name),
-                                    subtitle: Text('${product.salePrice} ج'),
+                                    subtitle: Text('${product.salePrice} ج - متاح: ${product.quantity}'),
                                   );
                                 },
                                 onSuggestionSelected: (Product product) {
                                   _selectProduct(index, product);
                                 },
+                                noItemsFoundBuilder: (context) {
+                                  return const Padding(
+                                    padding: EdgeInsets.all(8.0),
+                                    child: Text('لا توجد نتائج'),
+                                  );
+                                },
+                                autoFlipDirection: true,
                               ),
                             ),
                           ),
@@ -246,7 +393,6 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
             
             const SizedBox(height: 16),
             
-            // الإجمالي والحفظ
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -260,28 +406,32 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
                 ),
                 Row(
                   children: [
-                    OutlinedButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('قيد التطوير: سيتم الحفظ')),
-                        );
-                      },
+                    OutlinedButton.icon(
+                      onPressed: _isSaving ? null : _saveInvoice,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.save, color: Colors.green[700]),
+                      label: Text(_isSaving ? 'جاري الحفظ...' : 'حفظ'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.green[700],
                         side: BorderSide(color: Colors.green[700]!),
                         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
                       ),
-                      child: const Text('حفظ'),
                     ),
                     const SizedBox(width: 12),
-                    OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
+                    OutlinedButton.icon(
+                      onPressed: _isSaving ? null : _confirmCancel,
+                      icon: Icon(Icons.cancel, color: Colors.red[600]),
+                      label: const Text('إلغاء'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red[600],
                         side: BorderSide(color: Colors.red[600]!),
                         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
                       ),
-                      child: const Text('إلغاء'),
                     ),
                   ],
                 ),

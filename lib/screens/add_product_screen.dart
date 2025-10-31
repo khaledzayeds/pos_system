@@ -4,7 +4,7 @@ import '../providers/products_provider.dart';
 import '../models/product.dart';
 
 class AddProductScreen extends StatefulWidget {
-  final Product? product; // للتعديل
+  final Product? product;
   
   const AddProductScreen({Key? key, this.product}) : super(key: key);
 
@@ -14,58 +14,48 @@ class AddProductScreen extends StatefulWidget {
 
 class _AddProductScreenState extends State<AddProductScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _buyingController = TextEditingController();
-  final _sellingController = TextEditingController();
   final _nameController = TextEditingController();
-  final _categoryController = TextEditingController();
   final _barcodeController = TextEditingController();
-  final _qtyController = TextEditingController();
-  final _minQtyController = TextEditingController();
-  final _wholesaleController = TextEditingController();
+  final _categoryController = TextEditingController();
+  final _quantityController = TextEditingController(text: '0');
+  final _purchasePriceController = TextEditingController();
+  final _salePriceController = TextEditingController();
+  final _wholesalePriceController = TextEditingController();
+  final _unitController = TextEditingController();
+  final _minStockController = TextEditingController(text: '5');
   final _notesController = TextEditingController();
   
-  double? profitPercent = 0;
   bool _isEditing = false;
 
   @override
   void initState() {
     super.initState();
-    _buyingController.addListener(_calculateProfit);
-    _sellingController.addListener(_calculateProfit);
-    
-    // لو في منتج للتعديل
     if (widget.product != null) {
       _isEditing = true;
       _nameController.text = widget.product!.name;
-      _categoryController.text = widget.product!.category ?? '';
       _barcodeController.text = widget.product!.barcode ?? '';
-      _buyingController.text = widget.product!.purchasePrice.toString();
-      _sellingController.text = widget.product!.salePrice.toString();
-      _wholesaleController.text = widget.product!.wholesalePrice?.toString() ?? '';
-      _qtyController.text = widget.product!.quantity.toString();
-      _minQtyController.text = widget.product!.minQuantity?.toString() ?? '';
+      _categoryController.text = widget.product!.category ?? '';
+      _quantityController.text = widget.product!.quantity.toString();
+      _purchasePriceController.text = widget.product!.purchasePrice.toString();
+      _salePriceController.text = widget.product!.salePrice.toString();
+      _wholesalePriceController.text = widget.product!.wholesalePrice.toString();
+      _unitController.text = widget.product!.unit ?? '';
+      _minStockController.text = widget.product!.minStock.toString();
       _notesController.text = widget.product!.notes ?? '';
     }
   }
 
-  void _calculateProfit() {
-    double buy = double.tryParse(_buyingController.text) ?? 0;
-    double sell = double.tryParse(_sellingController.text) ?? 0;
-    setState(() {
-      profitPercent = (sell > 0 && buy > 0) ? ((sell - buy) / buy * 100) : 0;
-    });
-  }
-
   @override
   void dispose() {
-    _buyingController.dispose();
-    _sellingController.dispose();
     _nameController.dispose();
-    _categoryController.dispose();
     _barcodeController.dispose();
-    _qtyController.dispose();
-    _minQtyController.dispose();
-    _wholesaleController.dispose();
+    _categoryController.dispose();
+    _quantityController.dispose();
+    _purchasePriceController.dispose();
+    _salePriceController.dispose();
+    _wholesalePriceController.dispose();
+    _unitController.dispose();
+    _minStockController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -77,53 +67,37 @@ class _AddProductScreenState extends State<AddProductScreen> {
     
     final product = Product(
       id: _isEditing ? widget.product!.id : provider.generateId(),
-      name: _nameController.text,
-      category: _categoryController.text.isEmpty ? null : _categoryController.text,
-      barcode: _barcodeController.text.isEmpty ? null : _barcodeController.text,
-      purchasePrice: double.parse(_buyingController.text),
-      salePrice: double.parse(_sellingController.text),
-      wholesalePrice: _wholesaleController.text.isEmpty ? null : double.parse(_wholesaleController.text),
-      quantity: int.parse(_qtyController.text),
-      minQuantity: _minQtyController.text.isEmpty ? null : int.parse(_minQtyController.text),
-      notes: _notesController.text.isEmpty ? null : _notesController.text,
+      name: _nameController.text.trim(),
+      barcode: _barcodeController.text.trim().isEmpty ? null : _barcodeController.text.trim(),
+      category: _categoryController.text.trim().isEmpty ? null : _categoryController.text.trim(),
+      quantity: int.parse(_quantityController.text),
+      purchasePrice: double.parse(_purchasePriceController.text),
+      salePrice: double.parse(_salePriceController.text),
+      wholesalePrice: double.parse(_wholesalePriceController.text),
+      unit: _unitController.text.trim().isEmpty ? null : _unitController.text.trim(),
+      minStock: int.parse(_minStockController.text),
+      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
     );
 
-    bool success;
+    Map<String, dynamic> result;
     if (_isEditing) {
-      success = await provider.updateProduct(product);
+      result = await provider.updateProduct(product);
     } else {
-      success = await provider.addProduct(product);
+      result = await provider.addProduct(product);
     }
 
-    if (success && mounted) {
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isEditing ? 'تم التعديل بنجاح' : 'تم إضافة المنتج بنجاح')),
+        SnackBar(
+          content: Text(result['message']),
+          backgroundColor: result['success'] ? Colors.green : Colors.red,
+        ),
       );
-      Navigator.pop(context);
+      
+      if (result['success']) {
+        Navigator.pop(context);
+      }
     }
-  }
-
-  Widget formField({
-    required String label,
-    required Widget child,
-    bool requiredField = false
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(label, style: TextStyle(fontSize: 13, color: Colors.grey[800])),
-              if (requiredField) const Text(' *', style: TextStyle(color: Colors.red)),
-            ],
-          ),
-          const SizedBox(height: 3),
-          child,
-        ],
-      ),
-    );
   }
 
   @override
@@ -131,166 +105,182 @@ class _AddProductScreenState extends State<AddProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'تعديل منتج' : 'إضافة منتج جديد'),
-        backgroundColor: Colors.green[700],
+        backgroundColor: Colors.purple[700],
       ),
       body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: const EdgeInsets.all(18),
         child: Form(
           key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                formField(
-                  label: 'اسم المنتج',
-                  requiredField: true,
-                  child: TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                    validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
+          child: ListView(
+            children: [
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(
+                  labelText: 'اسم المنتج *',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.inventory_2),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'مطلوب';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _barcodeController,
+                decoration: const InputDecoration(
+                  labelText: 'الباركود',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.qr_code),
+                ),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _categoryController,
+                decoration: const InputDecoration(
+                  labelText: 'القسم',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.category),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _quantityController,
+                      decoration: const InputDecoration(
+                        labelText: 'الكمية *',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.format_list_numbered),
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'مطلوب';
+                        if (int.tryParse(v) == null) return 'رقم غير صحيح';
+                        return null;
+                      },
+                    ),
                   ),
-                ),
-                formField(
-                  label: 'القسم',
-                  child: TextFormField(
-                    controller: _categoryController,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _minStockController,
+                      decoration: const InputDecoration(
+                        labelText: 'الحد الأدنى *',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.warning_amber),
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'مطلوب';
+                        if (int.tryParse(v) == null) return 'رقم غير صحيح';
+                        return null;
+                      },
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _purchasePriceController,
+                decoration: const InputDecoration(
+                  labelText: 'سعر الشراء *',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.shopping_cart),
+                  suffixText: 'ج',
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: formField(
-                        label: 'سعر الشراء',
-                        requiredField: true,
-                        child: TextFormField(
-                          controller: _buyingController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                          validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: formField(
-                        label: 'سعر البيع',
-                        requiredField: true,
-                        child: TextFormField(
-                          controller: _sellingController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                          validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
-                        ),
-                      ),
-                    ),
-                  ],
+                keyboardType: TextInputType.number,
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'مطلوب';
+                  if (double.tryParse(v) == null) return 'رقم غير صحيح';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _salePriceController,
+                decoration: const InputDecoration(
+                  labelText: 'سعر البيع *',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.sell),
+                  suffixText: 'ج',
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: formField(
-                        label: 'سعر الجملة',
-                        child: TextFormField(
-                          controller: _wholesaleController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: formField(
-                        label: 'نسبة المكسب % (تلقائي)',
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            border: Border.all(color: Colors.grey[300]!, width: 1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '${(profitPercent ?? 0).toStringAsFixed(1)} %',
-                            style: const TextStyle(color: Colors.teal, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                keyboardType: TextInputType.number,
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'مطلوب';
+                  if (double.tryParse(v) == null) return 'رقم غير صحيح';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _wholesalePriceController,
+                decoration: const InputDecoration(
+                  labelText: 'سعر الجملة *',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.local_offer),
+                  suffixText: 'ج',
                 ),
-                formField(
-                  label: 'الباركود',
-                  child: TextFormField(
-                    controller: _barcodeController,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                keyboardType: TextInputType.number,
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'مطلوب';
+                  if (double.tryParse(v) == null) return 'رقم غير صحيح';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _unitController,
+                decoration: const InputDecoration(
+                  labelText: 'الوحدة',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.scale),
+                  hintText: 'كجم، لتر، قطعة، ...',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _notesController,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظات',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.notes),
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _saveProduct,
+                      icon: const Icon(Icons.save),
+                      label: const Text('حفظ'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.purple[700],
+                        side: BorderSide(color: Colors.purple[700]!),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                    ),
                   ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: formField(
-                        label: 'الكمية',
-                        requiredField: true,
-                        child: TextFormField(
-                          controller: _qtyController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                          validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
-                        ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.cancel),
+                      label: const Text('إلغاء'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red[600],
+                        side: BorderSide(color: Colors.red[600]!),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: formField(
-                        label: 'الحد الأدنى للتنبيه',
-                        child: TextFormField(
-                          controller: _minQtyController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                formField(
-                  label: 'ملاحظات',
-                  child: TextFormField(
-                    controller: _notesController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _saveProduct,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.green[700],
-                          side: BorderSide(color: Colors.green[700]!),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          backgroundColor: Colors.white,
-                        ),
-                        child: Text(_isEditing ? 'حفظ التعديلات' : 'حفظ'),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red[600],
-                          side: BorderSide(color: Colors.red[600]!),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          backgroundColor: Colors.white,
-                        ),
-                        child: const Text('إلغاء'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

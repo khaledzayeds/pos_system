@@ -13,26 +13,19 @@ class ProductsScreen extends StatefulWidget {
 
 class _ProductsScreenState extends State<ProductsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final TextEditingController _searchController = TextEditingController();
-  String? _selectedCategory;
+  String _searchQuery = '';
+  final List<String> tabs = ['الكل', 'متوفر', 'ناقص', 'نفذ'];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: tabs.length, vsync: this);
   }
 
   @override
   void dispose() {
     _tabController.dispose();
-    _searchController.dispose();
     super.dispose();
-  }
-
-  void _goToAddProduct() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AddProductScreen()),
-    );
   }
 
   @override
@@ -43,23 +36,65 @@ class _ProductsScreenState extends State<ProductsScreen> with SingleTickerProvid
           color: Colors.grey[100],
           child: TabBar(
             controller: _tabController,
-            labelColor: Colors.green[700],
+            labelColor: Colors.purple[700],
             unselectedLabelColor: Colors.grey,
-            indicatorColor: Colors.green[700],
-            tabs: const [
-              Tab(text: 'المنتجات'),
-              Tab(text: 'الأقسام'),
-              Tab(text: 'المزيد'),
-            ],
+            indicatorColor: Colors.purple[700],
+            tabs: tabs.map((e) => Tab(text: e)).toList(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            decoration: InputDecoration(
+              hintText: 'ابحث عن منتج...',
+              prefixIcon: const Icon(Icons.search),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              isDense: true,
+            ),
+            onChanged: (value) {
+              setState(() => _searchQuery = value);
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddProductScreen()),
+                );
+              },
+              icon: Icon(Icons.add, color: Colors.purple[700]),
+              label: Text(
+                'إضافة منتج جديد',
+                style: TextStyle(
+                  color: Colors.purple[700],
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: Colors.purple[700]!),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
           ),
         ),
         Expanded(
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildProductsTab(),
-              _buildCategoriesTab(),
-              _buildMoreTab(),
+              _buildProductsList('الكل'),
+              _buildProductsList('متوفر'),
+              _buildProductsList('ناقص'),
+              _buildProductsList('نفذ'),
             ],
           ),
         ),
@@ -67,310 +102,192 @@ class _ProductsScreenState extends State<ProductsScreen> with SingleTickerProvid
     );
   }
 
-  Widget _buildProductsTab() {
-    // نقل Consumer هنا بس مش في كل setState
-    return Consumer<ProductsProvider>(
-      builder: (context, provider, child) {
-        // استخراج الأقسام مرة واحدة
-        final categories = provider.products
-            .map((p) => p.category ?? 'غير محدد')
-            .toSet()
-            .toList();
+  Widget _buildProductsList(String status) {
+    final provider = context.watch<ProductsProvider>();
+    
+    var filteredProducts = provider.products.where((product) {
+      // فلترة حسب البحث
+      if (_searchQuery.isNotEmpty) {
+        if (!product.name.toLowerCase().contains(_searchQuery.toLowerCase()) &&
+            !(product.barcode?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false)) {
+          return false;
+        }
+      }
 
-        // فلترة المنتجات
-        final displayProducts = _selectedCategory == null
-            ? provider.products
-            : provider.products
-                .where((p) => (p.category ?? 'غير محدد') == _selectedCategory)
-                .toList();
+      // فلترة حسب الحالة
+      switch (status) {
+        case 'متوفر':
+          return product.quantity > product.minStock;
+        case 'ناقص':
+          return product.quantity > 0 && product.quantity <= product.minStock;
+        case 'نفذ':
+          return product.quantity == 0;
+        default:
+          return true;
+      }
+    }).toList();
 
-        return Column(
-          children: [
-            // زر إضافة منتج
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _goToAddProduct,
-                  icon: Icon(Icons.add_box, color: Colors.green[700]),
-                  label: Text(
-                    'إضافة منتج جديد',
-                    style: TextStyle(
-                      color: Colors.green[700],
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.green[700]!),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
+    if (filteredProducts.isEmpty) {
+      return const Center(
+        child: Text('لا توجد منتجات', style: TextStyle(fontSize: 18, color: Colors.grey)),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: filteredProducts.length,
+      itemBuilder: (context, i) {
+        final product = filteredProducts[i];
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: ExpansionTile(
+            leading: CircleAvatar(
+              backgroundColor: product.quantity == 0
+                  ? Colors.red
+                  : product.isLowStock
+                      ? Colors.orange
+                      : Colors.green,
+              child: Text(
+                product.name[0].toUpperCase(),
+                style: const TextStyle(color: Colors.white),
               ),
             ),
-
-            // شريط البحث
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'بحث بالاسم أو الباركود...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            provider.clearSearch();
-                          },
-                        )
-                      : null,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  isDense: true,
-                ),
-                onChanged: (value) {
-                  provider.searchProducts(value);
-                },
-              ),
+            title: Text(
+              product.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-
-            const SizedBox(height: 8),
-
-            // شريط الأقسام
-            if (categories.isNotEmpty)
-              SizedBox(
-                height: 50,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+            subtitle: Text(
+              'القسم: ${product.category ?? "غير محدد"} | الباركود: ${product.barcode ?? "لا يوجد"}',
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${product.quantity}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    color: product.quantity == 0
+                        ? Colors.red
+                        : product.isLowStock
+                            ? Colors.orange
+                            : Colors.green,
+                  ),
+                ),
+                Text(product.stockStatus, style: const TextStyle(fontSize: 11)),
+              ],
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: FilterChip(
-                        label: const Text('الكل'),
-                        selected: _selectedCategory == null,
-                        onSelected: (selected) {
-                          setState(() {
-                            _selectedCategory = null;
-                          });
-                        },
-                        selectedColor: Colors.green[700],
-                        labelStyle: TextStyle(
-                          color: _selectedCategory == null
-                              ? Colors.white
-                              : Colors.grey[800],
-                        ),
-                      ),
-                    ),
-                    ...categories.map((category) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: FilterChip(
-                          label: Text(category),
-                          selected: _selectedCategory == category,
-                          onSelected: (selected) {
-                            setState(() {
-                              _selectedCategory = selected ? category : null;
-                            });
+                    _buildDetailRow('الكمية المتاحة', '${product.quantity}'),
+                    const Divider(),
+                    _buildDetailRow('الحد الأدنى', '${product.minStock}'),
+                    const Divider(),
+                    _buildDetailRow('سعر الشراء', '${product.purchasePrice.toStringAsFixed(2)} ج'),
+                    const Divider(),
+                    _buildDetailRow('سعر البيع', '${product.salePrice.toStringAsFixed(2)} ج'),
+                    const Divider(),
+                    _buildDetailRow('سعر الجملة', '${product.wholesalePrice.toStringAsFixed(2)} ج'),
+                    const Divider(),
+                    _buildDetailRow('الوحدة', product.unit ?? 'غير محدد'),
+                    if (product.notes != null) ...[
+                      const Divider(),
+                      _buildDetailRow('ملاحظات', product.notes!),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AddProductScreen(product: product),
+                              ),
+                            );
                           },
-                          selectedColor: Colors.green[700],
-                          labelStyle: TextStyle(
-                            color: _selectedCategory == category
-                                ? Colors.white
-                                : Colors.grey[800],
+                          icon: const Icon(Icons.edit, size: 18),
+                          label: const Text('تعديل'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.blue[700],
                           ),
                         ),
-                      );
-                    }),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: () => _confirmDelete(product),
+                          icon: const Icon(Icons.delete, size: 18),
+                          label: const Text('حذف'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.red[600],
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
-            const SizedBox(height: 12),
-
-            // القائمة
-            Expanded(
-              child: displayProducts.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.inventory_2_outlined,
-                              size: 80, color: Colors.grey[400]),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'لا توجد منتجات',
-                            style: TextStyle(fontSize: 18, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: displayProducts.length,
-                      itemBuilder: (context, i) {
-                        final prod = displayProducts[i];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 6),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor:
-                                  prod.quantity <= (prod.minQuantity ?? 0)
-                                      ? Colors.orange
-                                      : Colors.green[700],
-                              child: Text(
-                                prod.name[0].toUpperCase(),
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                            ),
-                            title: Text(prod.name),
-                            subtitle: Text(
-                              'القسم: ${prod.category ?? 'غير محدد'}\n'
-                              'الكمية: ${prod.quantity} | السعر: ${prod.salePrice} ج',
-                            ),
-                            trailing: Text(
-                              prod.stockStatus,
-                              style: TextStyle(
-                                color: prod.quantity == 0
-                                    ? Colors.red
-                                    : prod.isLowStock
-                                        ? Colors.orange
-                                        : Colors.green,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            onTap: () => _showProductOptions(context, prod),
-                          ),
-                        );
-                      },
-                    ),
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey[700],
             ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildCategoriesTab() {
-    return Consumer<ProductsProvider>(
-      builder: (context, provider, child) {
-        final Map<String, Map<String, dynamic>> categoriesStats = {};
-
-        for (var product in provider.products) {
-          final category = product.category ?? 'غير محدد';
-          if (!categoriesStats.containsKey(category)) {
-            categoriesStats[category] = {'count': 0, 'totalValue': 0.0};
-          }
-          categoriesStats[category]!['count']++;
-          categoriesStats[category]!['totalValue'] +=
-              product.salePrice * product.quantity;
-        }
-
-        if (categoriesStats.isEmpty) {
-          return const Center(
-            child: Text('لا توجد أقسام بعد',
-                style: TextStyle(fontSize: 18, color: Colors.grey)),
-          );
-        }
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: categoriesStats.length,
-          itemBuilder: (context, index) {
-            final category = categoriesStats.keys.elementAt(index);
-            final stats = categoriesStats[category]!;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Colors.green[700],
-                  child: const Icon(Icons.category, color: Colors.white),
-                ),
-                title: Text(category,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(
-                  'عدد المنتجات: ${stats['count']}\n'
-                  'القيمة: ${stats['totalValue'].toStringAsFixed(2)} ج',
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () {
-                  setState(() {
-                    _selectedCategory = category;
-                    _tabController.animateTo(0);
-                  });
-                },
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showProductOptions(BuildContext context, Product product) {
-    final provider = context.read<ProductsProvider>();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('خيارات المنتج'),
-        content: Text('${product.name}'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AddProductScreen(product: product),
-                ),
-              );
-            },
-            child: const Text('تعديل'),
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final success = await provider.deleteProduct(product.id);
-              if (success && mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تم الحذف بنجاح')),
-                );
-              }
-            },
-            child: const Text('حذف', style: TextStyle(color: Colors.red)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMoreTab() {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: ListView(
-        children: [
-          Card(
-            child: ListTile(
-              leading: Icon(Icons.file_upload, color: Colors.green[700]),
-              title: const Text('استيراد منتجات من Excel'),
-              onTap: () {},
-            ),
+  void _confirmDelete(Product product) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الحذف'),
+        content: Text('هل تريد حذف المنتج "${product.name}"؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('لا'),
           ),
-          Card(
-            child: ListTile(
-              leading: Icon(Icons.file_download, color: Colors.green[700]),
-              title: const Text('تصدير المنتجات إلى Excel'),
-              onTap: () {},
-            ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final provider = context.read<ProductsProvider>();
+              final success = await provider.deleteProduct(product.id);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(success ? 'تم الحذف بنجاح' : 'فشل الحذف'),
+                    backgroundColor: success ? Colors.green : Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('نعم', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),

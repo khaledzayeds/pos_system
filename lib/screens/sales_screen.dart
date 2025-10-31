@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/customers_provider.dart';
+import '../providers/invoices_provider.dart';
 import '../models/customer.dart';
+import '../models/invoice.dart';
 import 'add_customer_screen.dart';
 import 'add_sale_screen.dart';
+import 'return_invoice_screen.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({Key? key}) : super(key: key);
@@ -86,11 +89,59 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
   }
 
   Widget _buildInvoicesTab(String status) {
-    return const Center(
-      child: Text(
-        'لا يوجد فواتير بعد',
-        style: TextStyle(fontSize: 18, color: Colors.grey)
-      )
+    final invoicesProvider = context.watch<InvoicesProvider>();
+    
+    // فلترة الفواتير حسب النوع
+    final filteredInvoices = invoicesProvider.invoices
+        .where((inv) => inv.type == status)
+        .toList();
+    
+    if (filteredInvoices.isEmpty) {
+      return const Center(
+        child: Text(
+          'لا يوجد فواتير بعد',
+          style: TextStyle(fontSize: 18, color: Colors.grey)
+        )
+      );
+    }
+    
+    return ListView.builder(
+      itemCount: filteredInvoices.length,
+      itemBuilder: (ctx, i) {
+        final invoice = filteredInvoices[i];
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: Colors.green[700],
+              child: Text(
+                '${invoice.invoiceNo}',
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ),
+            title: Text(invoice.customerName ?? 'عميل غير معروف'),
+            subtitle: Text(
+              'تاريخ: ${invoice.date.year}-${invoice.date.month}-${invoice.date.day}\n'
+              'إجمالي: ${invoice.total.toStringAsFixed(2)} ج',
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  invoice.type,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green[700]
+                  ),
+                ),
+              ],
+            ),
+            isThreeLine: true,
+            onTap: () => _showInvoiceOptions(invoice),
+          ),
+        );
+      },
     );
   }
 
@@ -160,6 +211,101 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
                 ),
         ),
       ],
+    );
+  }
+
+  void _showInvoiceOptions(Invoice invoice) {
+  final invoicesProvider = context.read<InvoicesProvider>();
+  
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('خيارات الفاتورة'),
+      content: Text(
+        'فاتورة رقم: ${invoice.invoiceNo}\n'
+        'العميل: ${invoice.customerName}\n'
+        'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.pop(ctx);
+            _showInvoiceDetails(invoice, invoicesProvider);
+          },
+          child: const Text('عرض التفاصيل'),
+        ),
+        if (invoice.type != 'مرتجع')
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReturnInvoiceScreen(originalInvoice: invoice),
+                ),
+              );
+            },
+            child: const Text('مرتجع', style: TextStyle(color: Colors.orange)),
+          ),
+        TextButton(
+          onPressed: () {
+            Navigator.pop(ctx);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('قيد التطوير: طباعة')),
+            );
+          },
+          child: const Text('طباعة'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('إغلاق'),
+        ),
+      ],
+    ),
+  );
+}
+
+
+  void _showInvoiceDetails(Invoice invoice, InvoicesProvider provider) {
+    final items = provider.getInvoiceItems(invoice.id);
+    
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('فاتورة رقم ${invoice.invoiceNo}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('العميل: ${invoice.customerName}'),
+              Text('التاريخ: ${invoice.date.year}-${invoice.date.month}-${invoice.date.day}'),
+              Text('النوع: ${invoice.type}'),
+              const Divider(),
+              const Text('البنود:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              ...items.map((item) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  '${item.productName} - الكمية: ${item.quantity} × ${item.price.toStringAsFixed(2)} = ${item.amount.toStringAsFixed(2)} ج',
+                ),
+              )),
+              const Divider(),
+              Text(
+                'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
     );
   }
 

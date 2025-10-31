@@ -12,25 +12,25 @@ class Product extends HiveObject {
   String? barcode;
 
   @HiveField(3)
-  late double purchasePrice;
+  String? category;
 
   @HiveField(4)
-  late double salePrice;
-
-  @HiveField(5)
-  double? wholesalePrice;
-
-  @HiveField(6)
   late int quantity;
 
+  @HiveField(5)
+  late double purchasePrice;
+
+  @HiveField(6)
+  late double salePrice;
+
   @HiveField(7)
-  String? category;
+  late double wholesalePrice; // سعر الجملة
 
   @HiveField(8)
   String? unit;
 
   @HiveField(9)
-  int? minQuantity;
+  late int minStock;
 
   @HiveField(10)
   String? notes;
@@ -45,26 +45,24 @@ class Product extends HiveObject {
     required this.id,
     required this.name,
     this.barcode,
+    this.category,
+    required this.quantity,
     required this.purchasePrice,
     required this.salePrice,
-    this.wholesalePrice,
-    required this.quantity,
-    this.category,
-    this.unit = 'قطعة',
-    this.minQuantity,
+    required this.wholesalePrice,
+    this.unit,
+    this.minStock = 5,
     this.notes,
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : this.createdAt = createdAt ?? DateTime.now(),
         this.updatedAt = updatedAt ?? DateTime.now();
 
-  double get profitMargin => salePrice - purchasePrice;
-  double get profitPercentage =>
-      purchasePrice > 0 ? (profitMargin / purchasePrice) * 100 : 0;
-  bool get isLowStock => minQuantity != null && quantity <= minQuantity!;
+  bool get isLowStock => quantity <= minStock && quantity > 0;
+  
   String get stockStatus {
     if (quantity == 0) return 'نفذ';
-    if (isLowStock) return 'منخفض';
+    if (isLowStock) return 'ناقص';
     return 'متوفر';
   }
 }

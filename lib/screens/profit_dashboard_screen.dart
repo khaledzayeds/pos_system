@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart';
+import 'package:provider/provider.dart';
+import '../providers/invoices_provider.dart';
+import '../providers/products_provider.dart';
+import '../providers/customers_provider.dart';
+import '../providers/suppliers_provider.dart';
 
 class ProfitDashboardScreen extends StatefulWidget {
   const ProfitDashboardScreen({Key? key}) : super(key: key);
@@ -9,231 +13,565 @@ class ProfitDashboardScreen extends StatefulWidget {
 }
 
 class _ProfitDashboardScreenState extends State<ProfitDashboardScreen> {
-  // بيانات تجريبية سنوية شهرية
-  final List<Map<String, dynamic>> monthlyData = [
-    {'month': 'يناير', 'sales': 12000, 'profit': 2600},
-    {'month': 'فبراير', 'sales': 10000, 'profit': 2100},
-    {'month': 'مارس', 'sales': 18000, 'profit': 5100},
-    {'month': 'ابريل', 'sales': 12400, 'profit': 2300},
-    {'month': 'مايو', 'sales': 15900, 'profit': 3600},
-    {'month': 'يونيو', 'sales': 11500, 'profit': 1400},
-    {'month': 'يوليو', 'sales': 13200, 'profit': 3800},
-  ];
+  String _selectedPeriod = 'اليوم';
+  final List<String> _periods = ['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'هذا العام', 'الكل'];
 
-  // بيانات أفضل منتج (تجريبية)
-  final Map<String, dynamic> topSelling = {
-    'name': 'منتج سوبر',
-    'sales': 4200,
-    'profit': 1800,
-  };
-
-  String filterFrom = "";
-  String filterTo = "";
+  DateTimeRange _getDateRange() {
+    final now = DateTime.now();
+    switch (_selectedPeriod) {
+      case 'اليوم':
+        return DateTimeRange(
+          start: DateTime(now.year, now.month, now.day),
+          end: now,
+        );
+      case 'هذا الأسبوع':
+        final weekStart = now.subtract(Duration(days: now.weekday - 1));
+        return DateTimeRange(
+          start: DateTime(weekStart.year, weekStart.month, weekStart.day),
+          end: now,
+        );
+      case 'هذا الشهر':
+        return DateTimeRange(
+          start: DateTime(now.year, now.month, 1),
+          end: now,
+        );
+      case 'هذا العام':
+        return DateTimeRange(
+          start: DateTime(now.year, 1, 1),
+          end: now,
+        );
+      default:
+        return DateTimeRange(
+          start: DateTime(2020, 1, 1),
+          end: now,
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    double totalSales = monthlyData.fold(0.0, (s, e) => s + (e['sales'] ?? 0));
-    double totalProfit = monthlyData.fold(0.0, (s, e) => s + (e['profit'] ?? 0));
-    double ratio = totalSales > 0 ? totalProfit / totalSales * 100 : 0.0;
-    final barGroups = List.generate(
-      monthlyData.length,
-      (i) => BarChartGroupData(
-        x: i,
-        barRods: [
-          BarChartRodData(
-              toY: (monthlyData[i]['sales'] + 0.0), color: Colors.blue, width: 12),
-          BarChartRodData(
-              toY: (monthlyData[i]['profit'] + 0.0), color: Colors.green, width: 12),
-        ],
-        barsSpace: 5,
-      ),
-    );
-    final width = MediaQuery.of(context).size.width;
+    final invoicesProvider = context.watch<InvoicesProvider>();
+    final productsProvider = context.watch<ProductsProvider>();
+    final customersProvider = context.watch<CustomersProvider>();
+    final suppliersProvider = context.watch<SuppliersProvider>();
+
+    final dateRange = _getDateRange();
+
+    // فلترة فواتير البيع (بدون المرتجعات)
+    final salesInvoices = invoicesProvider.invoices.where((inv) {
+      return inv.type == 'نقدي' || inv.type == 'آجل' &&
+          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+    }).toList();
+
+    // فلترة المرتجعات (منفصلة)
+    final returnInvoices = invoicesProvider.invoices.where((inv) {
+      return inv.type == 'مرتجع' &&
+          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+    }).toList();
+
+    // فلترة فواتير الشراء
+    final purchasesInvoices = invoicesProvider.invoices.where((inv) {
+      return inv.type.startsWith('شراء') &&
+          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+    }).toList();
+
+    // حساب المبيعات (بدون المرتجعات)
+    double actualProfit = 0;
+    double totalSaleRevenue = 0;
+    double totalCost = 0;
+
+    for (var invoice in salesInvoices) {
+      final items = invoicesProvider.getInvoiceItems(invoice.id);
+      for (var item in items) {
+        actualProfit += item.profit;
+        totalSaleRevenue += item.amount;
+        totalCost += (item.costPrice * item.quantity);
+      }
+    }
+
+    // خصم المرتجعات من المبيعات
+    double returnRevenue = 0;
+    double returnProfit = 0;
+
+    for (var invoice in returnInvoices) {
+      final items = invoicesProvider.getInvoiceItems(invoice.id);
+      for (var item in items) {
+        returnRevenue += item.amount;
+        returnProfit += item.profit;
+      }
+    }
+
+    // صافي المبيعات بعد خصم المرتجعات
+    final netSaleRevenue = totalSaleRevenue - returnRevenue;
+    final netProfit = actualProfit - returnProfit;
+
+    // حساب الحركة المالية الإجمالية
+    final totalSales = salesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
+    final totalReturns = returnInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
+    final totalPurchases = purchasesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
+    final cashFlow = (totalSales - totalReturns) - totalPurchases;
+
+    // هامش الربح الفعلي
+    final profitMargin = netSaleRevenue > 0 ? (netProfit / netSaleRevenue * 100) : 0;
+
+    // إحصائيات إضافية
+    final totalProducts = productsProvider.products.length;
+    final totalCustomers = customersProvider.customers.length;
+    final totalSuppliers = suppliersProvider.suppliers.length;
+    final lowStockProducts = productsProvider.products.where((p) => p.isLowStock).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الربحية والإحصائيات'),
-        backgroundColor: Colors.amber[800],
+        title: const Text('لوحة الربحية والإحصائيات'),
+        backgroundColor: Colors.amber[700],
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: DropdownButton<String>(
+              value: _selectedPeriod,
+              dropdownColor: Colors.amber[700],
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              underline: Container(),
+              icon: const Icon(Icons.arrow_drop_down, color: Colors.white),
+              items: _periods.map((period) {
+                return DropdownMenuItem(
+                  value: period,
+                  child: Text(period),
+                );
+              }).toList(),
+              onChanged: (value) {
+                setState(() {
+                  _selectedPeriod = value!;
+                });
+              },
+            ),
+          ),
+        ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(14),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // الفلاتر أعلى الشاشة
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 4,
-                children: [
-                  SizedBox(
-                    width: 135,
-                    child: TextFormField(
-                      decoration: const InputDecoration(
-                        labelText: "من تاريخ...",
-                        prefixIcon: Icon(Icons.date_range),
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (val) => filterFrom = val,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 135,
-                    child: TextFormField(
-                      decoration: const InputDecoration(
-                        labelText: "إلى تاريخ...",
-                        prefixIcon: Icon(Icons.date_range),
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (val) => filterTo = val,
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => setState((){}), // اربطه بالداتا لاحقاً
-                    icon: const Icon(Icons.tune, size: 17),
-                    label: const Text('تصفية'),
-                  ),
-                ],
+            // البطاقة الرئيسية: الربح الفعلي
+            Card(
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-            ),
-            const SizedBox(height: 8),
-
-            // كروت إحصائيات (Responsive صف أو سطرين حسب العرض)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _statCard('المبيعات', totalSales.toStringAsFixed(0), Icons.attach_money, Colors.blue),
-                  _statCard('الربح', totalProfit.toStringAsFixed(0), Icons.trending_up, Colors.green),
-                  _statCard('هامش الربح', '${ratio.toStringAsFixed(1)}%', Icons.percent, Colors.orange),
-                  _statCard('عدد العمليات', monthlyData.length.toString(), Icons.receipt_long, Colors.teal),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // رسم بياني مبيعات/أرباح شهري (BarChart)
-            Expanded(
-              flex: width > 900 ? 7 : 5,
-              child: Card(
-                elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: BarChart(
-                    BarChartData(
-                      barGroups: barGroups,
-                      groupsSpace: 18,
-                      borderData: FlBorderData(show: false),
-                      titlesData: FlTitlesData(
-                        leftTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            interval: 4000,
-                            getTitlesWidget: (double value, TitleMeta meta) {
-                              return Text(value.toInt().toString(), style: const TextStyle(fontSize: 12));
-                            },
-                          ),
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            getTitlesWidget: (double value, TitleMeta meta) {
-                              String label = '';
-                              if (value.toInt() >= 0 && value.toInt() < monthlyData.length) {
-                                label = monthlyData[value.toInt()]['month'];
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Text(label, style: const TextStyle(fontSize: 12)),
-                              );
-                            },
-                          ),
-                        ),
-                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      ),
-                      gridData: const FlGridData(show: true, horizontalInterval: 4000),
-                    ),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.amber[700]!, Colors.amber[500]!],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ),
-            ),
-
-            // Top Product (أفضل منتج)
-            if (width > 700)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _topProductCard(topSelling),
-                    const Spacer(),
-                    OutlinedButton.icon(
-                      onPressed: () => ScaffoldMessenger.of(context)
-                          .showSnackBar(const SnackBar(content: Text('قريبًا: تصدير PDF/Excel'))),
-                      icon: const Icon(Icons.file_download),
-                      label: const Text('تصدير'),
+                    Row(
+                      children: [
+                        const Icon(Icons.monetization_on, color: Colors.white, size: 32),
+                        const SizedBox(width: 12),
+                        Text(
+                          'صافي الربح الفعلي - $_selectedPeriod',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      '${netProfit.toStringAsFixed(2)} ج',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'هامش الربح: ${profitMargin.toStringAsFixed(1)}%',
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: () => ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('قريبًا: تصدير PDF/Excel'))),
-                icon: const Icon(Icons.file_download),
-                label: const Text('تصدير'),
               ),
-          ],
-        ),
-      ),
-    );
-  }
+            ),
 
-  Widget _statCard(String title, String value, IconData icon, Color color) {
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsetsDirectional.only(end: 7),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Container(
-        width: 110, height: 68,
-        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 7),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 1),
-            Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: color)),
-            Text(title, style: const TextStyle(fontSize: 10)),
-          ],
-        ),
-      ),
-    );
-  }
+            const SizedBox(height: 20),
 
-  Widget _topProductCard(Map<String, dynamic> prod) {
-    return Card(
-      color: Colors.blue[50],
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-      child: Padding(
-        padding: const EdgeInsets.all(11.0),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.emoji_events, color: Colors.orange, size: 28),
-            const SizedBox(width: 7),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            // تفاصيل الربحية
+            const Text(
+              'تفاصيل الربحية',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+
+            Row(
               children: [
-                Text('أفضل منتج: ${prod['name']}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                Text('مبيعات: ${prod['sales']} ج    ربح: ${prod['profit']} ج',
-                    style: const TextStyle(fontSize: 13, color: Colors.blueGrey)),
+                Expanded(
+                  child: _buildStatCard(
+                    'إجمالي المبيعات',
+                    '${totalSaleRevenue.toStringAsFixed(2)} ج',
+                    Colors.green[600]!,
+                    Icons.trending_up,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    'المرتجعات',
+                    '${returnRevenue.toStringAsFixed(2)} ج',
+                    Colors.red[600]!,
+                    Icons.assignment_return,
+                  ),
+                ),
               ],
+            ),
+
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    'صافي المبيعات',
+                    '${netSaleRevenue.toStringAsFixed(2)} ج',
+                    Colors.teal[600]!,
+                    Icons.attach_money,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    'تكلفة البضاعة',
+                    '${(totalCost - (returnRevenue - returnProfit)).toStringAsFixed(2)} ج',
+                    Colors.orange[600]!,
+                    Icons.shopping_basket,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 24),
+
+            // الحركة المالية الإجمالية
+            const Text(
+              'الحركة المالية الإجمالية',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+
+            Card(
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _buildCashFlowRow('إجمالي إيرادات المبيعات', totalSales, Colors.green),
+                    const Divider(),
+                    _buildCashFlowRow('إجمالي المرتجعات', totalReturns, Colors.red),
+                    const Divider(),
+                    _buildCashFlowRow('صافي الإيرادات', totalSales - totalReturns, Colors.teal),
+                    const Divider(),
+                    _buildCashFlowRow('إجمالي مصروفات المشتريات', totalPurchases, Colors.blue),
+                    const Divider(),
+                    _buildCashFlowRow(
+                      'الفرق (حركة نقدية)',
+                      cashFlow,
+                      cashFlow >= 0 ? Colors.teal : Colors.red,
+                      isBold: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // عدد الفواتير
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    'فواتير البيع',
+                    '${salesInvoices.length}',
+                    Colors.teal[600]!,
+                    Icons.receipt_long,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    'فواتير المرتجعات',
+                    '${returnInvoices.length}',
+                    Colors.red[600]!,
+                    Icons.assignment_return,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            _buildStatCard(
+              'فواتير الشراء',
+              '${purchasesInvoices.length}',
+              Colors.indigo[600]!,
+              Icons.shopping_bag,
+            ),
+
+            const SizedBox(height: 24),
+
+            // إحصائيات عامة
+            const Text(
+              'إحصائيات عامة',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _buildInfoCard(
+                    'عدد المنتجات',
+                    '$totalProducts',
+                    Colors.purple[600]!,
+                    Icons.inventory_2,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildInfoCard(
+                    'منتجات ناقصة',
+                    '$lowStockProducts',
+                    Colors.orange[600]!,
+                    Icons.warning_amber,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _buildInfoCard(
+                    'عدد العملاء',
+                    '$totalCustomers',
+                    Colors.cyan[600]!,
+                    Icons.people,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildInfoCard(
+                    'عدد الموردين',
+                    '$totalSuppliers',
+                    Colors.brown[600]!,
+                    Icons.local_shipping,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 24),
+
+            // تحليل الأداء
+            const Text(
+              'تحليل الأداء',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+
+            Card(
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _buildPerformanceRow(
+                      'متوسط قيمة فاتورة البيع',
+                      salesInvoices.isEmpty
+                          ? '0.00 ج'
+                          : '${(totalSales / salesInvoices.length).toStringAsFixed(2)} ج',
+                      Icons.calculate,
+                    ),
+                    const Divider(),
+                    _buildPerformanceRow(
+                      'متوسط الربح لكل فاتورة',
+                      salesInvoices.isEmpty
+                          ? '0.00 ج'
+                          : '${(netProfit / salesInvoices.length).toStringAsFixed(2)} ج',
+                      Icons.money,
+                    ),
+                    const Divider(),
+                    _buildPerformanceRow(
+                      'نسبة المرتجعات',
+                      totalSales == 0
+                          ? '0%'
+                          : '${(totalReturns / totalSales * 100).toStringAsFixed(1)}%',
+                      Icons.warning_amber,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildStatCard(String title, String value, Color color, IconData icon) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          gradient: LinearGradient(
+            colors: [color, color.withOpacity(0.7)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: Colors.white, size: 28),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoCard(String title, String value, Color color, IconData icon) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: color.withOpacity(0.2),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCashFlowRow(String label, double value, Color color, {bool isBold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: isBold ? 16 : 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          Text(
+            '${value.toStringAsFixed(2)} ج',
+            style: TextStyle(
+              fontSize: isBold ? 18 : 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPerformanceRow(String label, String value, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.amber[700], size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.amber[700],
+            ),
+          ),
+        ],
       ),
     );
   }

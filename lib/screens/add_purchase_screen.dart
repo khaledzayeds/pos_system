@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import '../providers/products_provider.dart';
+import '../providers/suppliers_provider.dart';
+import '../providers/invoices_provider.dart';
+import '../models/product.dart';
 
 class AddPurchaseScreen extends StatefulWidget {
   const AddPurchaseScreen({Key? key}) : super(key: key);
@@ -9,250 +14,418 @@ class AddPurchaseScreen extends StatefulWidget {
 }
 
 class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
-  final List<Map<String, dynamic>> products = [
-    {'name': 'مادة خام 1', 'rate': 40.0, 'description': 'أولي'},
-    {'name': 'مادة خام 2', 'rate': 84.0, 'description': 'ثانية'},
-    {'name': 'منتج جاهز 3', 'rate': 150.0, 'description': 'نهائي'},
-  ];
+  String? selectedSupplierId;
+  String invoiceType = 'نقدي';
+  DateTime invoiceDate = DateTime.now();
+  final _notesController = TextEditingController();
+  bool _isSaving = false;
+  
+  final List<String> invoiceTypes = ['نقدي', 'آجل', 'مرتجع'];
+  
+  List<Map<String, dynamic>> lineItems = List.generate(6, (index) => {
+    'productController': TextEditingController(),
+    'descController': TextEditingController(),
+    'qtyController': TextEditingController(text: '1'),
+    'priceController': TextEditingController(),
+    'selectedProduct': null,
+  });
 
-  final List<Map<String, dynamic>> suppliers = [
-    {'name': 'مورد محمد', 'balance': -200.0},
-    {'name': 'شركة الاستيراد', 'balance': 1250.5},
-    {'name': 'مورد كاش', 'balance': 0.0},
-  ];
-
-  final List<Map<String, dynamic>> lineItems = [
-    {'controller': TextEditingController(), 'description': '', 'qty': 1, 'rate': 0.0, 'amount': 0.0},
-  ];
-
-  String? invoiceSupplier;
-  double supplierBalance = 0;
-  String invoiceType = 'كاش';
-
-  double get total => lineItems.fold(0.0, (sum, item) => sum + (item['amount'] ?? 0.0));
-
-  void _autoAddRow(int idx) {
-    final c = lineItems[idx]['controller'] as TextEditingController;
-    if (idx == lineItems.length - 1 && c.text.isNotEmpty) {
-      setState(() {
-        lineItems.add({'controller': TextEditingController(), 'description': '', 'qty': 1, 'rate': 0.0, 'amount': 0.0});
-      });
-    }
+  double get total {
+    return lineItems.fold(0.0, (sum, item) {
+      double qty = double.tryParse(item['qtyController'].text) ?? 0;
+      double price = double.tryParse(item['priceController'].text) ?? 0;
+      return sum + (qty * price);
+    });
   }
 
   @override
   void dispose() {
-    for (var l in lineItems) {
-      (l['controller'] as TextEditingController).dispose();
+    _notesController.dispose();
+    for (var item in lineItems) {
+      (item['productController'] as TextEditingController).dispose();
+      (item['descController'] as TextEditingController).dispose();
+      (item['qtyController'] as TextEditingController).dispose();
+      (item['priceController'] as TextEditingController).dispose();
     }
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('إضافة فاتورة مشتريات'),
-      backgroundColor: Colors.blue[700],
-    ),
-    body: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          // المورد + الرصيد + نوع الفاتورة
-          Row(
-            children: [
-              SizedBox(
-                width: 185,
-                child: TypeAheadFormField<Map<String, dynamic>>(
-                  textFieldConfiguration: TextFieldConfiguration(
-                    decoration: const InputDecoration(
-                      labelText: 'اسم المورد',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onChanged: (val) {
-                      setState(() {
-                        invoiceSupplier = val;
-                        supplierBalance = 0;
-                      });
-                    },
-                  ),
-                  suggestionsCallback: (pattern) => suppliers
-                    .where((c) => c['name'].contains(pattern))
-                    .toList(),
-                  itemBuilder: (context, suggestion) => ListTile(
-                    title: Text(suggestion['name']),
-                  ),
-                  onSuggestionSelected: (suggestion) {
-                    setState(() {
-                      invoiceSupplier = suggestion['name'];
-                      supplierBalance = suggestion['balance'] ?? 0.0;
-                    });
-                  },
-                  noItemsFoundBuilder: (ctx) => const SizedBox(),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                'الرصيد: ${supplierBalance.toStringAsFixed(2)} ج',
-                style: TextStyle(fontWeight: FontWeight.bold, color: supplierBalance < 0 ? Colors.red : Colors.green),
-              ),
-              const Spacer(),
-              const Text('نوع الفاتورة:'),
-              const SizedBox(width: 8),
-              DropdownButton<String>(
-                value: invoiceType,
-                items: ['كاش', 'آجل'].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
-                onChanged: (v) => setState(() => invoiceType = v!),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
+  void _selectProduct(int index, Product product) {
+    setState(() {
+      lineItems[index]['selectedProduct'] = product;
+      lineItems[index]['productController'].text = product.name;
+      lineItems[index]['descController'].text = product.category ?? '';
+      lineItems[index]['priceController'].text = product.purchasePrice.toString();
+    });
+  }
 
-          // الجدول
-          Container(
-            decoration: BoxDecoration(color: Colors.grey[50], border: Border.all(color: Colors.grey[300]!)),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: const Row(
-              children: [
-                Expanded(flex: 3, child: Text('الصنف', textAlign: TextAlign.center)),
-                Expanded(flex: 3, child: Text('الوصف', textAlign: TextAlign.center)),
-                Expanded(flex: 2, child: Text('الكمية', textAlign: TextAlign.center)),
-                Expanded(flex: 2, child: Text('سعر الشراء', textAlign: TextAlign.center)),
-                Expanded(flex: 2, child: Text('الإجمالي', textAlign: TextAlign.center)),
-                Expanded(flex: 1, child: SizedBox.shrink()),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
+  Future<void> _savePurchase() async {
+    if (_isSaving) return;
+
+    final suppliersProvider = context.read<SuppliersProvider>();
+    final productsProvider = context.read<ProductsProvider>();
+    final invoicesProvider = context.read<InvoicesProvider>();
+
+    if (selectedSupplierId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب اختيار مورد'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    List<Map<String, dynamic>> validItems = [];
+    for (var item in lineItems) {
+      final product = item['selectedProduct'] as Product?;
+      final qty = int.tryParse(item['qtyController'].text) ?? 0;
+      final price = double.tryParse(item['priceController'].text) ?? 0;
+
+      if (product != null && qty > 0 && price > 0) {
+        validItems.add({
+          'productId': product.id,
+          'productName': product.name,
+          'description': item['descController'].text,
+          'quantity': qty,
+          'price': price,
+          'amount': qty * price,
+          'costPrice': price, // في الشراء، السعر هو التكلفة
+        });
+      }
+    }
+
+    if (validItems.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب إضافة منتج واحد على الأقل'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    final supplier = suppliersProvider.getSupplierById(selectedSupplierId!);
+
+    final result = await invoicesProvider.saveInvoice(
+      customerId: selectedSupplierId!,
+      customerName: supplier?.name ?? '',
+      type: 'شراء-$invoiceType',
+      items: validItems,
+      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+    );
+
+    if (result['success']) {
+      for (var item in validItems) {
+        final product = productsProvider.getProductById(item['productId']);
+        if (product != null) {
+          int newQty = invoiceType == 'مرتجع' 
+              ? product.quantity - (item['quantity'] as int)
+              : product.quantity + (item['quantity'] as int);
           
-          Expanded(
-            child: ListView.builder(
-              itemCount: lineItems.length,
-              itemBuilder: (ctx, idx) {
-                final item = lineItems[idx];
-                return Row(
-                  children: [
-                    // صنف (AutoComplete TextField)
-                    Expanded(
-                      flex: 3,
-                      child: TypeAheadFormField<Map<String, dynamic>>(
-                        textFieldConfiguration: TextFieldConfiguration(
-                          controller: item['controller'],
-                          decoration: const InputDecoration(
-                            border: OutlineInputBorder(),
-                            hintText: 'الصنف...',
-                            isDense: true,
-                          ),
-                          onChanged: (val) {
-                            item['name'] = val;
-                            _autoAddRow(idx);
-                          },
-                        ),
-                        suggestionsCallback: (pattern) =>
-                          products.where((p) => p['name'].contains(pattern)).toList(),
-                        itemBuilder: (context, suggestion) =>
-                          ListTile(title: Text(suggestion['name'])),
-                        onSuggestionSelected: (suggestion) {
-                          setState(() {
-                            item['controller'].text = suggestion['name'];
-                            item['name'] = suggestion['name'];
-                            item['rate'] = suggestion['rate'];
-                            item['description'] = suggestion['description'];
-                            item['amount'] = (item['qty'] ?? 1) * (item['rate'] ?? 0.0);
-                          });
-                        },
-                        noItemsFoundBuilder: (ctx) => const SizedBox(),
-                      ),
-                    ),
-                    // الوصف
-                    Expanded(
-                      flex: 3,
-                      child: TextFormField(
-                        initialValue: item['description'],
-                        decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                        onChanged: (val) => setState(() => item['description'] = val),
-                      ),
-                    ),
-                    // الكمية
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        initialValue: item['qty'].toString(),
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                        textAlign: TextAlign.center,
-                        onChanged: (val) {
-                          setState(() {
-                            item['qty'] = int.tryParse(val) ?? 1;
-                            item['amount'] = (item['qty'] ?? 1) * (item['rate'] ?? 0.0);
-                          });
-                          _autoAddRow(idx);
-                        },
-                      ),
-                    ),
-                    // السعر
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        initialValue: item['rate'].toString(),
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                        textAlign: TextAlign.center,
-                        onChanged: (val) {
-                          setState(() {
-                            item['rate'] = double.tryParse(val) ?? 0.0;
-                            item['amount'] = (item['qty'] ?? 1) * (item['rate'] ?? 0.0);
-                          });
-                          _autoAddRow(idx);
-                        },
-                      ),
-                    ),
-                    // الإجمالي
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        (item['amount'] ?? 0.0).toStringAsFixed(2),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    // حذف (عدا آخر سطر)
-                    Expanded(
-                      flex: 1,
-                      child: idx != lineItems.length - 1
-                          ? IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => setState(() => lineItems.removeAt(idx)),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                );
-              },
-            ),
+          await productsProvider.updateQuantity(product.id, newQty);
+        }
+      }
+
+      if (supplier != null) {
+        if (invoiceType == 'آجل') {
+          supplier.balance += total;
+        } else if (invoiceType == 'مرتجع') {
+          supplier.balance -= total;
+        }
+        await suppliersProvider.updateSupplier(supplier);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('تم حفظ فاتورة الشراء رقم ${result['invoiceNo']} بنجاح'),
+            backgroundColor: Colors.green,
           ),
-          const Divider(height: 32),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('الإجمالي: ${total.toStringAsFixed(2)} ج',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.save_alt, color: Colors.blue),
-                label: const Text('حفظ الفاتورة', style: TextStyle(color: Colors.blue)),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سيتم الحفظ قريباً')));
-                },
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Colors.blue),
-                  backgroundColor: Colors.white,
-                ),
-              ),
-            ],
+        );
+        Navigator.pop(context);
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result['message']), backgroundColor: Colors.red),
+        );
+      }
+    }
+
+    setState(() => _isSaving = false);
+  }
+
+  void _confirmCancel() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الإلغاء'),
+        content: const Text('هل تريد إلغاء الفاتورة والعودة؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.pop(context);
+            },
+            child: const Text('نعم', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final productsProvider = context.watch<ProductsProvider>();
+    final suppliersProvider = context.watch<SuppliersProvider>();
+    final selectedSupplier = selectedSupplierId != null
+        ? suppliersProvider.getSupplierById(selectedSupplierId!)
+        : null;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('فاتورة شراء جديدة'),
+        backgroundColor: Colors.blue[700],
+        actions: [
+          if (_isSaving)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16.0),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.save),
+              onPressed: _savePurchase,
+              tooltip: 'حفظ الفاتورة',
+            ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            decoration: const InputDecoration(
+                              labelText: 'المورد',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            value: selectedSupplierId,
+                            items: suppliersProvider.suppliers.map((s) {
+                              return DropdownMenuItem(
+                                value: s.id,
+                                child: Text(s.name),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              setState(() => selectedSupplierId = val);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        if (selectedSupplier != null)
+                          Text(
+                            'الرصيد: ${selectedSupplier.balance.toStringAsFixed(2)} ج',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: selectedSupplier.balance >= 0
+                                  ? Colors.blue
+                                  : Colors.red,
+                            ),
+                          ),
+                        const Spacer(),
+                        const Text('نوع الفاتورة:'),
+                        const SizedBox(width: 8),
+                        DropdownButton<String>(
+                          value: invoiceType,
+                          items: invoiceTypes
+                              .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                              .toList(),
+                          onChanged: (v) => setState(() => invoiceType = v!),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            
+            const SizedBox(height: 16),
+            
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SingleChildScrollView(
+                  child: DataTable(
+                    border: TableBorder.all(color: Colors.grey[300]!),
+                    columnSpacing: 12,
+                    headingRowColor: MaterialStateProperty.all(Colors.grey[200]),
+                    columns: const [
+                      DataColumn(label: Text('#')),
+                      DataColumn(label: Text('المنتج')),
+                      DataColumn(label: Text('الوصف')),
+                      DataColumn(label: Text('الكمية')),
+                      DataColumn(label: Text('السعر')),
+                      DataColumn(label: Text('الإجمالي')),
+                    ],
+                    rows: List.generate(lineItems.length, (index) {
+                      final item = lineItems[index];
+                      double qty = double.tryParse(item['qtyController'].text) ?? 0;
+                      double price = double.tryParse(item['priceController'].text) ?? 0;
+                      double amount = qty * price;
+                      
+                      return DataRow(
+                        cells: [
+                          DataCell(Text('${index + 1}')),
+                          DataCell(
+                            SizedBox(
+                              width: 200,
+                              child: TypeAheadFormField<Product>(
+                                textFieldConfiguration: TextFieldConfiguration(
+                                  controller: item['productController'],
+                                  decoration: const InputDecoration(
+                                    hintText: 'اكتب اسم المنتج...',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                                suggestionsCallback: (pattern) {
+                                  if (pattern.isEmpty) return [];
+                                  return productsProvider.products
+                                      .where((p) => p.name.toLowerCase().contains(pattern.toLowerCase()))
+                                      .take(5)
+                                      .toList();
+                                },
+                                itemBuilder: (context, Product product) {
+                                  return ListTile(
+                                    title: Text(product.name),
+                                    subtitle: Text('${product.purchasePrice} ج'),
+                                  );
+                                },
+                                onSuggestionSelected: (Product product) {
+                                  _selectProduct(index, product);
+                                },
+                                noItemsFoundBuilder: (context) {
+                                  return const Padding(
+                                    padding: EdgeInsets.all(8.0),
+                                    child: Text('لا توجد نتائج'),
+                                  );
+                                },
+                                autoFlipDirection: true,
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            SizedBox(
+                              width: 150,
+                              child: TextField(
+                                controller: item['descController'],
+                                decoration: const InputDecoration(border: InputBorder.none),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            SizedBox(
+                              width: 60,
+                              child: TextField(
+                                controller: item['qtyController'],
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.center,
+                                decoration: const InputDecoration(border: InputBorder.none),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            SizedBox(
+                              width: 80,
+                              child: TextField(
+                                controller: item['priceController'],
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.center,
+                                decoration: const InputDecoration(border: InputBorder.none),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              amount.toStringAsFixed(2),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            ),
+            
+            const SizedBox(height: 16),
+            
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'الإجمالي: ${total.toStringAsFixed(2)} ج',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blue,
+                  ),
+                ),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _isSaving ? null : _savePurchase,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.save, color: Colors.blue[700]),
+                      label: Text(_isSaving ? 'جاري الحفظ...' : 'حفظ'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.blue[700],
+                        side: BorderSide(color: Colors.blue[700]!),
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: _isSaving ? null : _confirmCancel,
+                      icon: Icon(Icons.cancel, color: Colors.red[600]),
+                      label: const Text('إلغاء'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red[600],
+                        side: BorderSide(color: Colors.red[600]!),
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

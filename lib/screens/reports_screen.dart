@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:prosto_pos/screens/aging_report_screen.dart';
 import 'package:prosto_pos/screens/export_screen.dart';
 import 'profit_dashboard_screen.dart';
-import 'sales_report_screen.dart';
+
 import 'purchases_report_screen.dart';
 import 'inventory_movement_report_screen.dart';
 import 'customer_account_statement_screen.dart';
@@ -84,7 +84,7 @@ class ReportsScreen extends StatelessWidget {
     'أداء المستخدمين': () => const UsersPerformanceReportScreen(),
     'جرد المخزون': () => const InventoryReportScreen(),
     'أعمار الديون': () => const AgingReportScreen(),
-    'التصدير لإكسل/PDF': () => const ExportScreen(),
+    // 'التصدير لإكسل/PDF': () => const ExportScreen(),
 
     // أضف باقي الصفحات هنا عند إنشائها
   };

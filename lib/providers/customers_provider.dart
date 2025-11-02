@@ -1,3 +1,4 @@
+// lib/providers/customers_provider.dart
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -45,12 +46,10 @@ class CustomersProvider extends ChangeNotifier {
 
   Future<Map<String, dynamic>> addCustomer(Customer customer) async {
     try {
-      // التحقق من تكرار الاسم
       if (isNameDuplicate(customer.name)) {
         return {'success': false, 'message': 'هذا الاسم موجود بالفعل!'};
       }
 
-      // التحقق من تكرار رقم الهاتف
       if (isPhoneDuplicate(customer.phone)) {
         return {'success': false, 'message': 'رقم الهاتف هذا مستخدم بالفعل!'};
       }
@@ -66,12 +65,10 @@ class CustomersProvider extends ChangeNotifier {
 
   Future<Map<String, dynamic>> updateCustomer(Customer customer) async {
     try {
-      // التحقق من تكرار الاسم (مع استثناء العميل الحالي)
       if (isNameDuplicate(customer.name, excludeId: customer.id)) {
         return {'success': false, 'message': 'هذا الاسم موجود بالفعل!'};
       }
 
-      // التحقق من تكرار رقم الهاتف (مع استثناء العميل الحالي)
       if (isPhoneDuplicate(customer.phone, excludeId: customer.id)) {
         return {'success': false, 'message': 'رقم الهاتف هذا مستخدم بالفعل!'};
       }
@@ -109,6 +106,26 @@ class CustomersProvider extends ChangeNotifier {
       return _box.get(id);
     } catch (e) {
       return null;
+    }
+  }
+
+  // ✅ تحديث رصيد العميل
+  Future<void> updateCustomerBalance(String customerId, double newBalance) async {
+    try {
+      final customer = _box.get(customerId);
+      if (customer != null) {
+        customer.balance = newBalance;
+        customer.updatedAt = DateTime.now();
+        await _box.put(customerId, customer);
+        
+        int index = _customers.indexWhere((c) => c.id == customerId);
+        if (index != -1) {
+          _customers[index] = customer;
+        }
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Error updating customer balance: $e');
     }
   }
 }

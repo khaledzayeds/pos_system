@@ -21,7 +21,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const PurchasesScreen(),
     const ProductsScreen(),
     ReportsScreen(),
-     FinanceScreen(),
+    // FinanceScreen(),
   ];
   
   final List<String> _titles = [

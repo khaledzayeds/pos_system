@@ -9,6 +9,7 @@ class HiveService {
   static const String purchasesBox = 'purchases';
   static const String purchaseItemsBox = 'purchaseitems';
   static const String settingsBox = 'settings';
+  static const String paymentsBox = 'payments';
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -39,6 +40,10 @@ class HiveService {
       if (!Hive.isBoxOpen('settings')) {
         await Hive.openBox('settings');
       }
+      if (!Hive.isBoxOpen('payments')) {
+        await Hive.openBox('payments');
+      }
+
     } catch (e) {
       print('Error opening Hive boxes: $e');
     }

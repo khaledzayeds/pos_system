@@ -1,9 +1,10 @@
+// lib/models/customer.dart
 import 'package:hive/hive.dart';
 
 @HiveType(typeId: 1)
 class Customer extends HiveObject {
   @HiveField(0)
-  late String id;
+  late String id; // ✅ ضروري جداً
 
   @HiveField(1)
   late String name;
@@ -12,35 +13,39 @@ class Customer extends HiveObject {
   String? phone;
 
   @HiveField(3)
-  String? address;
+  String? email;
 
   @HiveField(4)
-  late double balance;
+  String? address;
 
   @HiveField(5)
-  String? notes;
+  late double balance;
 
   @HiveField(6)
-  DateTime? createdAt;
+  String? notes;
 
   @HiveField(7)
-  DateTime? updatedAt;
+  late DateTime createdAt;
+
+  @HiveField(8)
+  late DateTime? updatedAt;
 
   Customer({
     required this.id,
     required this.name,
     this.phone,
+    this.email,
     this.address,
     required this.balance,
     this.notes,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : this.createdAt = createdAt ?? DateTime.now(),
+       this.updatedAt = updatedAt ?? DateTime.now();
 
   String get balanceStatus {
-    if (balance > 0) return 'له';
-    if (balance < 0) return 'عليه';
-    return 'متوازن';
+    if (balance < 0) return 'عليه فلوس';
+    if (balance == 0) return 'لا يوجد ديون';
+    return 'في رصيد';
   }
 }

@@ -8,11 +8,15 @@ import 'adapters/customer_adapter.dart';
 import 'adapters/supplier_adapter.dart';
 import 'adapters/invoice_adapter.dart';
 import 'adapters/invoice_item_adapter.dart';
+import 'providers/payments_provider.dart';
 import 'providers/products_provider.dart';
 import 'providers/customers_provider.dart';
 import 'providers/suppliers_provider.dart';
 import 'providers/invoices_provider.dart';
 import 'screens/main_navigation_screen.dart';
+import 'adapters/payment_adapter.dart';
+
+
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +46,9 @@ void _registerAllAdapters() {
   if (!Hive.isAdapterRegistered(4)) {
     Hive.registerAdapter(InvoiceItemAdapter());
   }
+  if (!Hive.isAdapterRegistered(5)) {
+    Hive.registerAdapter(PaymentAdapter());
+  }
 }
 
 class ProstoApp extends StatelessWidget {
@@ -55,6 +62,7 @@ class ProstoApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => CustomersProvider()),
         ChangeNotifierProvider(create: (_) => SuppliersProvider()),
         ChangeNotifierProvider(create: (_) => InvoicesProvider()),
+       // ChangeNotifierProvider(create: (_) => PaymentsProvider()),
       ],
       child: MaterialApp(
         title: 'Prosto Clone',

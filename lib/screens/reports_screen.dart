@@ -76,7 +76,15 @@ class ReportsScreen extends StatelessWidget {
   // ربط كل تقرير بصفحته (أضف الصفحات تدريجياً)
   final Map<String, Widget Function()> reportPages = {
     'الربحية والإحصائيات': () => const ProfitDashboardScreen(),
-    'تقرير المبيعات': () => const SalesReportScreen(),
+    'تقرير المبيعات': () => Scaffold(
+          appBar: AppBar(
+            title: const Text('تقرير المبيعات'),
+            backgroundColor: Colors.teal,
+          ),
+          body: const Center(
+            child: Text('صفحة تقرير المبيعات غير متوفرة حالياً'),
+          ),
+        ),
     'تقرير المشتريات': () => const PurchasesReportScreen(),
     'حركة المخزون': () => const InventoryMovementReportScreen(),
     'كشف حساب عميل': () => const CustomerAccountStatementScreen(),
@@ -84,7 +92,7 @@ class ReportsScreen extends StatelessWidget {
     'أداء المستخدمين': () => const UsersPerformanceReportScreen(),
     'جرد المخزون': () => const InventoryReportScreen(),
     'أعمار الديون': () => const AgingReportScreen(),
-    // 'التصدير لإكسل/PDF': () => const ExportScreen(),
+    'التصدير لإكسل/PDF': () => const ExportScreen(),
 
     // أضف باقي الصفحات هنا عند إنشائها
   };

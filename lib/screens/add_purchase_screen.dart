@@ -226,7 +226,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
-                            value: selectedSupplierId,
+                            initialValue: selectedSupplierId,
                             items: suppliersProvider.suppliers.map((s) {
                               return DropdownMenuItem(
                                 value: s.id,
@@ -275,7 +275,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                   child: DataTable(
                     border: TableBorder.all(color: Colors.grey[300]!),
                     columnSpacing: 12,
-                    headingRowColor: MaterialStateProperty.all(Colors.grey[200]),
+                    headingRowColor: WidgetStateProperty.all(Colors.grey[200]),
                     columns: const [
                       DataColumn(label: Text('#')),
                       DataColumn(label: Text('المنتج')),

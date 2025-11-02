@@ -65,7 +65,7 @@ class _ReturnInvoiceScreenState extends State<ReturnInvoiceScreen> {
       validItems.add({
         'productId': originalItem.productId,
         'productName': originalItem.productName,
-        'description': originalItem.description,
+        //'description': originalItem.description,
         'quantity': originalItem.quantity,
         'price': originalItem.price,
         'amount': originalItem.amount,
@@ -91,7 +91,7 @@ class _ReturnInvoiceScreenState extends State<ReturnInvoiceScreen> {
         validItems.add({
           'productId': originalItem.productId,
           'productName': originalItem.productName,
-          'description': originalItem.description,
+         // 'description': originalItem.description,
           'quantity': returnQty,
           'price': originalItem.price,
           'amount': returnQty * originalItem.price,

@@ -135,7 +135,7 @@ class _PurchasesReportScreenState extends State<PurchasesReportScreen> {
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           labelStyle: TextStyle(color: Colors.blue[700]),
                         ),
-                        value: _selectedType,
+                        initialValue: _selectedType,
                         items: _types.map((type) {
                           return DropdownMenuItem(value: type, child: Text(type));
                         }).toList(),
@@ -152,7 +152,7 @@ class _PurchasesReportScreenState extends State<PurchasesReportScreen> {
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           labelStyle: TextStyle(color: Colors.blue[700]),
                         ),
-                        value: _selectedSupplierId,
+                        initialValue: _selectedSupplierId,
                         items: [
                           const DropdownMenuItem(value: null, child: Text('الكل')),
                           ...suppliersProvider.suppliers.map((s) {

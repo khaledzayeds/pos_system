@@ -1,338 +1,297 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_typeahead/flutter_typeahead.dart';
+import 'package:provider/provider.dart';
+import '../providers/customers_provider.dart';
+import '../providers/invoices_provider.dart';
+import '../models/customer.dart';
 
 class CustomerAccountStatementScreen extends StatefulWidget {
   const CustomerAccountStatementScreen({Key? key}) : super(key: key);
 
   @override
-  State<CustomerAccountStatementScreen> createState() =>
-      _CustomerAccountStatementScreenState();
+  State<CustomerAccountStatementScreen> createState() => _CustomerAccountStatementScreenState();
 }
 
-class _CustomerAccountStatementScreenState
-    extends State<CustomerAccountStatementScreen> {
-  final TextEditingController _customerController = TextEditingController();
-
-  // قائمة العملاء
-  final List<Map<String, dynamic>> customers = [
-    {'name': 'أحمد محمد', 'balance': 1200.0},
-    {'name': 'صالح علي', 'balance': -500.0},
-    {'name': 'محمد إبراهيم', 'balance': 0.0},
-    {'name': 'نور الدين', 'balance': 3400.0},
-  ];
-
-  // حركات العميل (تجريبية)
-  Map<String, List<Map<String, dynamic>>> customerTransactions = {
-    'أحمد محمد': [
-      {
-        'date': '2025-10-24',
-        'type': 'فاتورة بيع',
-        'invoice': '10012',
-        'debit': 1750.0,
-        'credit': 0.0,
-      },
-      {
-        'date': '2025-10-20',
-        'type': 'دفعة نقدية',
-        'invoice': '-',
-        'debit': 0.0,
-        'credit': 550.0,
-      },
-    ],
-    'صالح علي': [
-      {
-        'date': '2025-10-23',
-        'type': 'فاتورة بيع',
-        'invoice': '10013',
-        'debit': 2200.0,
-        'credit': 0.0,
-      },
-      {
-        'date': '2025-10-21',
-        'type': 'دفعة نقدية',
-        'invoice': '-',
-        'debit': 0.0,
-        'credit': 2700.0,
-      },
-    ],
-    'نور الدين': [
-      {
-        'date': '2025-10-19',
-        'type': 'فاتورة بيع',
-        'invoice': '10016',
-        'debit': 4900.0,
-        'credit': 0.0,
-      },
-      {
-        'date': '2025-10-18',
-        'type': 'دفعة نقدية',
-        'invoice': '-',
-        'debit': 0.0,
-        'credit': 1500.0,
-      },
-    ],
-  };
-
-  String? selectedCustomer;
-  double customerBalance = 0.0;
-  List<Map<String, dynamic>> transactions = [];
+class _CustomerAccountStatementScreenState extends State<CustomerAccountStatementScreen> {
+  String? _selectedCustomerId;
+  DateTimeRange? _selectedDateRange;
 
   @override
-  void dispose() {
-    _customerController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _selectedDateRange = DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 90)),
+      end: DateTime.now(),
+    );
   }
 
-  void _loadCustomerData(String customerName) {
-    setState(() {
-      selectedCustomer = customerName;
-      final customer = customers.firstWhere((c) => c['name'] == customerName,
-          orElse: () => {'balance': 0.0});
-      customerBalance = customer['balance'] ?? 0.0;
-      transactions = customerTransactions[customerName] ?? [];
-    });
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: _selectedDateRange,
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(primary: Colors.teal[700]!),
+          ),
+          child: child!,
+        );
+      },
+    );
+    
+    if (picked != null) {
+      setState(() => _selectedDateRange = picked);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalDebit = transactions.fold<double>(0.0, (a, b) => a + (b['debit'] ?? 0.0));
-    final totalCredit = transactions.fold<double>(0.0, (a, b) => a + (b['credit'] ?? 0.0));
+    final customersProvider = context.watch<CustomersProvider>();
+    final invoicesProvider = context.watch<InvoicesProvider>();
+
+    final customer = _selectedCustomerId != null
+        ? customersProvider.getCustomerById(_selectedCustomerId!)
+        : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('كشف حساب عميل'),
+        title: const Text('كشف حساب العميل'),
         backgroundColor: Colors.teal[700],
-        actions: [
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: تصدير PDF'))),
-            icon: const Icon(Icons.picture_as_pdf),
-          ),
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: طباعة'))),
-            icon: const Icon(Icons.print),
-          ),
-        ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // بحث عن العميل
-            Row(
+      body: Column(
+        children: [
+          // اختيار العميل
+          Container(
+            color: Colors.grey[100],
+            padding: const EdgeInsets.all(16),
+            child: Column(
               children: [
-                SizedBox(
-                  width: 280,
-                  child: TypeAheadFormField<Map<String, dynamic>>(
-                    textFieldConfiguration: TextFieldConfiguration(
-                      controller: _customerController,
-                      decoration: const InputDecoration(
-                        labelText: 'ابحث عن العميل',
-                        prefixIcon: Icon(Icons.person_search),
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    suggestionsCallback: (pattern) => customers
-                        .where((c) => c['name'].contains(pattern))
-                        .toList(),
-                    itemBuilder: (context, suggestion) => ListTile(
-                      leading: const Icon(Icons.person),
-                      title: Text(suggestion['name']),
-                      subtitle: Text(
-                          'الرصيد: ${suggestion['balance'].toStringAsFixed(2)} ج'),
-                    ),
-                    onSuggestionSelected: (suggestion) {
-                      _customerController.text = suggestion['name'];
-                      _loadCustomerData(suggestion['name']);
-                    },
-                    noItemsFoundBuilder: (ctx) => const Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: Text('لا يوجد عملاء'),
-                    ),
+                DropdownButtonFormField<String?>(
+                  decoration: InputDecoration(
+                    labelText: 'اختر العميل *',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.person),
+                    filled: true,
+                    fillColor: Colors.white,
+                    labelStyle: TextStyle(color: Colors.teal[700]),
+                  ),
+                  initialValue: _selectedCustomerId,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('اختر عميل...')),
+                    ...customersProvider.customers.map((c) {
+                      return DropdownMenuItem(
+                        value: c.id,
+                        child: Text(c.name),
+                      );
+                    }),
+                  ],
+                  onChanged: (val) => setState(() => _selectedCustomerId = val),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _pickDateRange,
+                  icon: const Icon(Icons.date_range, size: 18),
+                  label: Text(
+                    _selectedDateRange == null
+                        ? 'اختر الفترة'
+                        : '${_selectedDateRange!.start.day}/${_selectedDateRange!.start.month}/${_selectedDateRange!.start.year} - ${_selectedDateRange!.end.day}/${_selectedDateRange!.end.month}/${_selectedDateRange!.end.year}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.teal[700],
+                    side: BorderSide(color: Colors.teal[700]!),
                   ),
                 ),
-                const SizedBox(width: 12),
-                if (selectedCustomer != null)
-                  Expanded(
-                    child: Card(
-                      color: customerBalance >= 0
-                          ? Colors.green[50]
-                          : Colors.red[50],
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('العميل: $selectedCustomer',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 15)),
-                            const SizedBox(height: 4),
-                            Text(
-                              'الرصيد: ${customerBalance.toStringAsFixed(2)} ج',
-                              style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: customerBalance >= 0
-                                      ? Colors.green[800]
-                                      : Colors.red[800]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
-            const SizedBox(height: 16),
+          ),
 
-            // ملخص الحركات
-            if (selectedCustomer != null && transactions.isNotEmpty) ...[
-              Row(
-                children: [
-                  _summaryCard('إجمالي المبيعات', totalDebit.toStringAsFixed(2),
-                      Colors.red),
-                  _summaryCard('إجمالي المدفوعات',
-                      totalCredit.toStringAsFixed(2), Colors.green),
-                  _summaryCard(
-                      'عدد الحركات', transactions.length.toString(), Colors.blue),
-                ],
-              ),
-              const SizedBox(height: 12),
-            ],
-
-            // جدول الحركات
-            if (selectedCustomer != null && transactions.isNotEmpty)
-              Expanded(
-                child: Card(
-                  elevation: 2,
-                  child: ListView(
-                    padding: const EdgeInsets.all(10),
+          // معلومات العميل
+          if (customer != null) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              child: Card(
+                elevation: 3,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
                     children: [
-                      Container(
-                        color: Colors.grey[200],
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-                        child: const Row(
-                          children: [
-                            Expanded(
-                                flex: 2,
-                                child: Text('التاريخ',
-                                    textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 3,
-                                child:
-                                    Text('النوع', textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child: Text('رقم الفاتورة',
-                                    textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child:
-                                    Text('مدين', textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child:
-                                    Text('دائن', textAlign: TextAlign.center)),
-                          ],
-                        ),
-                      ),
-                      ...transactions.map(
-                        (row) => Card(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 10, horizontal: 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                    flex: 2,
-                                    child: Text('${row['date']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                    flex: 3,
-                                    child: Text('${row['type']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                    flex: 2,
-                                    child: Text('${row['invoice']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    row['debit'] > 0
-                                        ? '${row['debit']}'
-                                        : '-',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: Colors.red,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    row['credit'] > 0
-                                        ? '${row['credit']}'
-                                        : '-',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: Colors.green,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'اسم العميل',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(
+                            customer.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
                             ),
                           ),
-                        ),
-                      )
+                        ],
+                      ),
+                      const Divider(),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'رقم الهاتف',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(customer.phone ?? '-'),
+                        ],
+                      ),
+                      const Divider(),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'الرصيد الحالي',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(
+                            '${customer.balance.toStringAsFixed(2)} ج',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: customer.balance > 0 ? Colors.red : Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-              )
-            else if (selectedCustomer != null && transactions.isEmpty)
-              const Expanded(
-                child: Center(
-                    child: Text('لا توجد حركات لهذا العميل',
-                        style: TextStyle(fontSize: 16, color: Colors.grey))),
-              )
-            else
-              const Expanded(
-                child: Center(
-                    child: Text('اختر عميلاً لعرض كشف حسابه',
-                        style: TextStyle(fontSize: 16, color: Colors.grey))),
               ),
+            ),
+            const Divider(height: 1),
           ],
-        ),
+
+          // قائمة الفواتير
+          Expanded(
+            child: customer == null
+                ? const Center(
+                    child: Text(
+                      'اختر عميل لعرض كشف حسابه',
+                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  )
+                : _buildStatementList(customer, invoicesProvider),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _summaryCard(String title, String value, Color color) {
-    return Expanded(
-      child: Card(
-        margin: const EdgeInsetsDirectional.only(end: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-        elevation: 1.5,
-        child: Container(
-          height: 58,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(value,
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.bold, color: color)),
-              Text(title,
-                  style: const TextStyle(fontSize: 11),
-                  textAlign: TextAlign.center),
-            ],
-          ),
+  Widget _buildStatementList(Customer customer, InvoicesProvider invoicesProvider) {
+    // فلترة الفواتير للعميل في الفترة المحددة
+    var customerInvoices = invoicesProvider.invoices.where((inv) {
+      if (inv.customerId != customer.id) return false;
+      if (inv.type.startsWith('شراء')) return false; // استبعاد فواتير الشراء
+
+      if (_selectedDateRange != null) {
+        if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !inv.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // ترتيب حسب التاريخ (الأقدم أولاً)
+    customerInvoices.sort((a, b) => a.date.compareTo(b.date));
+
+    // حسابات
+    double totalBilled = 0;
+    double totalPaid = 0;
+    double balance = 0;
+
+    for (var inv in customerInvoices) {
+      if (inv.type == 'مرتجع') {
+        totalBilled -= inv.total;
+      } else {
+        totalBilled += inv.total;
+      }
+    }
+
+    balance = totalBilled - totalPaid;
+
+    if (customerInvoices.isEmpty) {
+      return const Center(
+        child: Text(
+          'لا توجد فواتير في الفترة المحددة',
+          style: TextStyle(fontSize: 16, color: Colors.grey),
         ),
-      ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: customerInvoices.length + 1,
+      itemBuilder: (ctx, i) {
+        // رأس الجدول
+        if (i == 0) {
+          return Container(
+            color: Colors.teal[50],
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: Text('التاريخ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('النوع', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('المبلغ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]), textAlign: TextAlign.right)),
+              ],
+            ),
+          );
+        }
+
+        final invoice = customerInvoices[i - 1];
+        final date = invoice.date;
+        
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text('${date.day}/${date.month}/${date.year}'),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '#${invoice.invoiceNo}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    invoice.type,
+                    style: TextStyle(
+                      color: invoice.type == 'مرتجع' ? Colors.red : Colors.green,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '${invoice.total.toStringAsFixed(2)} ج',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: invoice.type == 'مرتجع' ? Colors.red : Colors.green,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

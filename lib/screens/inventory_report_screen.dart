@@ -121,7 +121,7 @@ class _InventoryReportScreenState extends State<InventoryReportScreen> {
                           fillColor: Colors.white,
                           labelStyle: TextStyle(color: Colors.brown[700]),
                         ),
-                        value: _selectedFilter,
+                        initialValue: _selectedFilter,
                         items: _filters.map((filter) {
                           return DropdownMenuItem(value: filter, child: Text(filter));
                         }).toList(),
@@ -140,7 +140,7 @@ class _InventoryReportScreenState extends State<InventoryReportScreen> {
                           fillColor: Colors.white,
                           labelStyle: TextStyle(color: Colors.brown[700]),
                         ),
-                        value: _selectedCategory,
+                        initialValue: _selectedCategory,
                         items: [
                           const DropdownMenuItem(value: null, child: Text('الكل')),
                           ...categories.map((cat) {
@@ -162,7 +162,7 @@ class _InventoryReportScreenState extends State<InventoryReportScreen> {
                           fillColor: Colors.white,
                           labelStyle: TextStyle(color: Colors.brown[700]),
                         ),
-                        value: _sortBy,
+                        initialValue: _sortBy,
                         items: _sortOptions.map((sort) {
                           return DropdownMenuItem(value: sort, child: Text(sort));
                         }).toList(),

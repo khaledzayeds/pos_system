@@ -176,7 +176,7 @@ class _InventoryMovementReportScreenState extends State<InventoryMovementReportS
                           fillColor: Colors.white,
                           labelStyle: TextStyle(color: Colors.brown[700]),
                         ),
-                        value: _movementType,
+                        initialValue: _movementType,
                         items: _movementTypes.map((type) {
                           return DropdownMenuItem(value: type, child: Text(type));
                         }).toList(),
@@ -195,7 +195,7 @@ class _InventoryMovementReportScreenState extends State<InventoryMovementReportS
                           fillColor: Colors.white,
                           labelStyle: TextStyle(color: Colors.brown[700]),
                         ),
-                        value: _selectedProductId,
+                        initialValue: _selectedProductId,
                         items: [
                           const DropdownMenuItem(value: null, child: Text('الكل')),
                           ...productsProvider.products.map((p) {

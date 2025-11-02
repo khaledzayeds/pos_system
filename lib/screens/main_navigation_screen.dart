@@ -4,6 +4,7 @@ import 'package:prosto_pos/screens/purchases_screen.dart';
 import 'package:prosto_pos/screens/products_screen.dart';
 import 'package:prosto_pos/screens/reports_screen.dart';
 import 'package:prosto_pos/screens/finance_screen.dart';
+import 'package:prosto_pos/screens/settings_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({Key? key}) : super(key: key);
@@ -20,7 +21,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const PurchasesScreen(),
     const ProductsScreen(),
     ReportsScreen(),
-    const FinanceScreen(),
+     FinanceScreen(),
   ];
   
   final List<String> _titles = [
@@ -81,36 +82,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           },
         ),
       ),
-      drawer: Drawer(
-        child: ListView(
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: Colors.green[700],
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CircleAvatar(radius: 28, backgroundColor: Colors.white, child: Icon(Icons.person, size: 36)),
-                  SizedBox(height: 12),
-                  Text('Prosto App', style: TextStyle(color: Colors.white, fontSize: 20)),
-                  Text('Pro Version', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-            ListTile(leading: const Icon(Icons.backup), title: const Text('Create Backup'), onTap: () => _comingSoon()),
-            ListTile(leading: const Icon(Icons.restore), title: const Text('Restore Backup'), onTap: () => _comingSoon()),
-            const Divider(),
-            ListTile(leading: const Icon(Icons.settings), title: const Text('System Settings'), onTap: () => _comingSoon()),
-            ListTile(leading: const Icon(Icons.print), title: const Text('Printer'), onTap: () => _comingSoon()),
-            const Divider(),
-            ListTile(leading: const Icon(Icons.info_outline), title: const Text('About the App'), onTap: () => _comingSoon()),
-            ListTile(leading: const Icon(Icons.star_rate), title: const Text('Rate the App'), onTap: () => _comingSoon()),
-            ListTile(leading: const Icon(Icons.share), title: const Text('Share the App'), onTap: () => _comingSoon()),
-            ListTile(leading: const Icon(Icons.privacy_tip), title: const Text('Privacy Policy'), onTap: () => _comingSoon()),
-          ],
-        ),
-      ),
+      drawer: _buildDrawer(context),
       body: _screens[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
@@ -137,6 +109,158 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         child: const Icon(Icons.add),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+    );
+  }
+
+  Widget _buildDrawer(BuildContext context) {
+    return Drawer(
+      child: ListView(
+        children: [
+          DrawerHeader(
+            decoration: BoxDecoration(
+              color: Colors.green[700],
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.store, size: 36, color: Colors.green),
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Prosto POS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'Pro Version',
+                  style: TextStyle(
+                    color: Colors.amber,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Backup & Restore
+          ListTile(
+            leading: const Icon(Icons.backup, color: Colors.blue),
+            title: const Text('Create Backup'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.restore, color: Colors.blue),
+            title: const Text('Restore Backup'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+
+          const Divider(height: 24),
+
+          // Settings
+          ListTile(
+            leading: const Icon(Icons.settings, color: Colors.grey),
+            title: const Text(
+              'Settings',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+            },
+          ),
+
+          ListTile(
+            leading: const Icon(Icons.print, color: Colors.grey),
+            title: const Text('Printer'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+
+          const Divider(height: 24),
+
+          // About & More
+          ListTile(
+            leading: const Icon(Icons.info_outline, color: Colors.teal),
+            title: const Text('About the App'),
+            onTap: () {
+              Navigator.pop(context);
+              _showAboutDialog(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.star_rate, color: Colors.amber),
+            title: const Text('Rate the App'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.share, color: Colors.green),
+            title: const Text('Share the App'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip, color: Colors.purple),
+            title: const Text('Privacy Policy'),
+            onTap: () {
+              Navigator.pop(context);
+              _comingSoon();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Prosto POS System'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Version: 1.0.0'),
+            SizedBox(height: 8),
+            Text('© 2025 All Rights Reserved'),
+            SizedBox(height: 8),
+            Text(
+              'Pro Point of Sale System for Retail & Wholesale',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 }

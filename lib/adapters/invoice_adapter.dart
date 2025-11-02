@@ -1,3 +1,4 @@
+// lib/adapters/invoice_adapter.dart
 import 'package:hive/hive.dart';
 import '../models/invoice.dart';
 
@@ -18,34 +19,31 @@ class InvoiceAdapter extends TypeAdapter<Invoice> {
       customerId: fields[3] as String,
       customerName: fields[4] as String?,
       type: fields[5] as String,
-      total: fields[6] as double,
-      notes: fields[7] as String?,
-      createdAt: fields[8] as DateTime?,
+      subtotal: fields[6] as double,
+      discount: fields[7] as double? ?? 0,
+      tax: fields[8] as double? ?? 0,
+      total: fields[9] as double,
+      notes: fields[10] as String?,
+      createdAt: fields[11] as DateTime?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Invoice obj) {
     writer
-      ..writeByte(9)
-      ..writeByte(0)
-      ..write(obj.id)
-      ..writeByte(1)
-      ..write(obj.invoiceNo)
-      ..writeByte(2)
-      ..write(obj.date)
-      ..writeByte(3)
-      ..write(obj.customerId)
-      ..writeByte(4)
-      ..write(obj.customerName)
-      ..writeByte(5)
-      ..write(obj.type)
-      ..writeByte(6)
-      ..write(obj.total)
-      ..writeByte(7)
-      ..write(obj.notes)
-      ..writeByte(8)
-      ..write(obj.createdAt);
+      ..writeByte(12)
+      ..writeByte(0)..write(obj.id)
+      ..writeByte(1)..write(obj.invoiceNo)
+      ..writeByte(2)..write(obj.date)
+      ..writeByte(3)..write(obj.customerId)
+      ..writeByte(4)..write(obj.customerName)
+      ..writeByte(5)..write(obj.type)
+      ..writeByte(6)..write(obj.subtotal)
+      ..writeByte(7)..write(obj.discount)
+      ..writeByte(8)..write(obj.tax)
+      ..writeByte(9)..write(obj.total)
+      ..writeByte(10)..write(obj.notes)
+      ..writeByte(11)..write(obj.createdAt);
   }
 
   @override

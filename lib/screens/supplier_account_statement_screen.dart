@@ -1,337 +1,295 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_typeahead/flutter_typeahead.dart';
+import 'package:provider/provider.dart';
+import '../providers/suppliers_provider.dart';
+import '../providers/invoices_provider.dart';
+import '../models/supplier.dart';
 
 class SupplierAccountStatementScreen extends StatefulWidget {
   const SupplierAccountStatementScreen({Key? key}) : super(key: key);
 
   @override
-  State<SupplierAccountStatementScreen> createState() =>
-      _SupplierAccountStatementScreenState();
+  State<SupplierAccountStatementScreen> createState() => _SupplierAccountStatementScreenState();
 }
 
-class _SupplierAccountStatementScreenState
-    extends State<SupplierAccountStatementScreen> {
-  final TextEditingController _supplierController = TextEditingController();
-
-  // قائمة الموردين
-  final List<Map<String, dynamic>> suppliers = [
-    {'name': 'مورد محمد', 'balance': -3200.0},
-    {'name': 'شركة الاستيراد', 'balance': -5400.0},
-    {'name': 'مورد كاش', 'balance': 0.0},
-    {'name': 'مورد الجملة', 'balance': -7200.0},
-  ];
-
-  // حركات المورد (تجريبية)
-  Map<String, List<Map<String, dynamic>>> supplierTransactions = {
-    'مورد محمد': [
-      {
-        'date': '2025-10-23',
-        'type': 'فاتورة شراء',
-        'invoice': '8001',
-        'debit': 0.0,
-        'credit': 3200.0,
-      },
-      {
-        'date': '2025-10-15',
-        'type': 'فاتورة شراء',
-        'invoice': '8005',
-        'debit': 0.0,
-        'credit': 2100.0,
-      },
-      {
-        'date': '2025-10-18',
-        'type': 'دفعة نقدية',
-        'invoice': '-',
-        'debit': 2100.0,
-        'credit': 0.0,
-      },
-    ],
-    'شركة الاستيراد': [
-      {
-        'date': '2025-10-22',
-        'type': 'فاتورة شراء',
-        'invoice': '8002',
-        'debit': 0.0,
-        'credit': 5400.0,
-      },
-    ],
-    'مورد الجملة': [
-      {
-        'date': '2025-10-18',
-        'type': 'فاتورة شراء',
-        'invoice': '8004',
-        'debit': 0.0,
-        'credit': 7200.0,
-      },
-    ],
-  };
-
-  String? selectedSupplier;
-  double supplierBalance = 0.0;
-  List<Map<String, dynamic>> transactions = [];
+class _SupplierAccountStatementScreenState extends State<SupplierAccountStatementScreen> {
+  String? _selectedSupplierId;
+  DateTimeRange? _selectedDateRange;
 
   @override
-  void dispose() {
-    _supplierController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _selectedDateRange = DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 90)),
+      end: DateTime.now(),
+    );
   }
 
-  void _loadSupplierData(String supplierName) {
-    setState(() {
-      selectedSupplier = supplierName;
-      final supplier = suppliers.firstWhere((s) => s['name'] == supplierName,
-          orElse: () => {'balance': 0.0});
-      supplierBalance = supplier['balance'] ?? 0.0;
-      transactions = supplierTransactions[supplierName] ?? [];
-    });
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: _selectedDateRange,
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(primary: Colors.indigo[700]!),
+          ),
+          child: child!,
+        );
+      },
+    );
+    
+    if (picked != null) {
+      setState(() => _selectedDateRange = picked);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalDebit =
-        transactions.fold<double>(0.0, (a, b) => a + (b['debit'] ?? 0.0));
-    final totalCredit =
-        transactions.fold<double>(0.0, (a, b) => a + (b['credit'] ?? 0.0));
+    final suppliersProvider = context.watch<SuppliersProvider>();
+    final invoicesProvider = context.watch<InvoicesProvider>();
+
+    final supplier = _selectedSupplierId != null
+        ? suppliersProvider.getSupplierById(_selectedSupplierId!)
+        : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('كشف حساب مورد'),
-        backgroundColor: Colors.deepPurple[700],
-        actions: [
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: تصدير PDF'))),
-            icon: const Icon(Icons.picture_as_pdf),
-          ),
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قريبًا: طباعة'))),
-            icon: const Icon(Icons.print),
-          ),
-        ],
+        title: const Text('كشف حساب المورد'),
+        backgroundColor: Colors.indigo[700],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // بحث عن المورد
-            Row(
+      body: Column(
+        children: [
+          // اختيار المورد
+          Container(
+            color: Colors.grey[100],
+            padding: const EdgeInsets.all(16),
+            child: Column(
               children: [
-                SizedBox(
-                  width: 280,
-                  child: TypeAheadFormField<Map<String, dynamic>>(
-                    textFieldConfiguration: TextFieldConfiguration(
-                      controller: _supplierController,
-                      decoration: const InputDecoration(
-                        labelText: 'ابحث عن المورد',
-                        prefixIcon: Icon(Icons.supervisor_account),
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    suggestionsCallback: (pattern) => suppliers
-                        .where((s) => s['name'].contains(pattern))
-                        .toList(),
-                    itemBuilder: (context, suggestion) => ListTile(
-                      leading: const Icon(Icons.business),
-                      title: Text(suggestion['name']),
-                      subtitle: Text(
-                          'الرصيد: ${suggestion['balance'].toStringAsFixed(2)} ج'),
-                    ),
-                    onSuggestionSelected: (suggestion) {
-                      _supplierController.text = suggestion['name'];
-                      _loadSupplierData(suggestion['name']);
-                    },
-                    noItemsFoundBuilder: (ctx) => const Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: Text('لا يوجد موردين'),
-                    ),
+                DropdownButtonFormField<String?>(
+                  decoration: InputDecoration(
+                    labelText: 'اختر المورد *',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.local_shipping),
+                    filled: true,
+                    fillColor: Colors.white,
+                    labelStyle: TextStyle(color: Colors.indigo[700]),
+                  ),
+                  initialValue: _selectedSupplierId,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('اختر مورد...')),
+                    ...suppliersProvider.suppliers.map((s) {
+                      return DropdownMenuItem(
+                        value: s.id,
+                        child: Text(s.name),
+                      );
+                    }),
+                  ],
+                  onChanged: (val) => setState(() => _selectedSupplierId = val),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _pickDateRange,
+                  icon: const Icon(Icons.date_range, size: 18),
+                  label: Text(
+                    _selectedDateRange == null
+                        ? 'اختر الفترة'
+                        : '${_selectedDateRange!.start.day}/${_selectedDateRange!.start.month}/${_selectedDateRange!.start.year} - ${_selectedDateRange!.end.day}/${_selectedDateRange!.end.month}/${_selectedDateRange!.end.year}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.indigo[700],
+                    side: BorderSide(color: Colors.indigo[700]!),
                   ),
                 ),
-                const SizedBox(width: 12),
-                if (selectedSupplier != null)
-                  Expanded(
-                    child: Card(
-                      color: supplierBalance <= 0
-                          ? Colors.red[50]
-                          : Colors.green[50],
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('المورد: $selectedSupplier',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 15)),
-                            const SizedBox(height: 4),
-                            Text(
-                              'الرصيد: ${supplierBalance.toStringAsFixed(2)} ج',
-                              style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: supplierBalance <= 0
-                                      ? Colors.red[800]
-                                      : Colors.green[800]),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              supplierBalance < 0 ? 'لنا عليه' : 'له علينا',
-                              style: TextStyle(
-                                  fontSize: 12, color: Colors.grey[700]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
-            const SizedBox(height: 16),
+          ),
 
-            // ملخص الحركات
-            if (selectedSupplier != null && transactions.isNotEmpty) ...[
-              Row(
-                children: [
-                  _summaryCard('إجمالي المشتريات',
-                      totalCredit.toStringAsFixed(2), Colors.red),
-                  _summaryCard('إجمالي المدفوعات',
-                      totalDebit.toStringAsFixed(2), Colors.green),
-                  _summaryCard('عدد الحركات', transactions.length.toString(),
-                      Colors.blue),
-                ],
-              ),
-              const SizedBox(height: 12),
-            ],
-
-            // جدول الحركات
-            if (selectedSupplier != null && transactions.isNotEmpty)
-              Expanded(
-                child: Card(
-                  elevation: 2,
-                  child: ListView(
-                    padding: const EdgeInsets.all(10),
+          // معلومات المورد
+          if (supplier != null) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              child: Card(
+                elevation: 3,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
                     children: [
-                      Container(
-                        color: Colors.grey[200],
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 9, horizontal: 6),
-                        child: const Row(
-                          children: [
-                            Expanded(
-                                flex: 2,
-                                child: Text('التاريخ',
-                                    textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 3,
-                                child:
-                                    Text('النوع', textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child: Text('رقم الفاتورة',
-                                    textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child:
-                                    Text('مدين', textAlign: TextAlign.center)),
-                            Expanded(
-                                flex: 2,
-                                child:
-                                    Text('دائن', textAlign: TextAlign.center)),
-                          ],
-                        ),
-                      ),
-                      ...transactions.map(
-                        (row) => Card(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 10, horizontal: 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                    flex: 2,
-                                    child: Text('${row['date']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                    flex: 3,
-                                    child: Text('${row['type']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                    flex: 2,
-                                    child: Text('${row['invoice']}',
-                                        textAlign: TextAlign.center)),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    row['debit'] > 0 ? '${row['debit']}' : '-',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: Colors.green,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    row['credit'] > 0
-                                        ? '${row['credit']}'
-                                        : '-',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: Colors.red,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'اسم المورد',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(
+                            supplier.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
                             ),
                           ),
-                        ),
-                      )
+                        ],
+                      ),
+                      const Divider(),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'رقم الهاتف',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(supplier.phone ?? '-'),
+                        ],
+                      ),
+                      const Divider(),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'الرصيد المستحق',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(
+                            '${supplier.balance.toStringAsFixed(2)} ج',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: supplier.balance > 0 ? Colors.red : Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-              )
-            else if (selectedSupplier != null && transactions.isEmpty)
-              const Expanded(
-                child: Center(
-                    child: Text('لا توجد حركات لهذا المورد',
-                        style: TextStyle(fontSize: 16, color: Colors.grey))),
-              )
-            else
-              const Expanded(
-                child: Center(
-                    child: Text('اختر مورداً لعرض كشف حسابه',
-                        style: TextStyle(fontSize: 16, color: Colors.grey))),
               ),
+            ),
+            const Divider(height: 1),
           ],
-        ),
+
+          // قائمة الفواتير
+          Expanded(
+            child: supplier == null
+                ? const Center(
+                    child: Text(
+                      'اختر مورد لعرض كشف حسابه',
+                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  )
+                : _buildStatementList(supplier, invoicesProvider),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _summaryCard(String title, String value, Color color) {
-    return Expanded(
-      child: Card(
-        margin: const EdgeInsetsDirectional.only(end: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-        elevation: 1.5,
-        child: Container(
-          height: 58,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(value,
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.bold, color: color)),
-              Text(title,
-                  style: const TextStyle(fontSize: 11),
-                  textAlign: TextAlign.center),
-            ],
-          ),
+  Widget _buildStatementList(Supplier supplier, InvoicesProvider invoicesProvider) {
+    // فلترة فواتير الشراء للمورد في الفترة المحددة
+    var supplierInvoices = invoicesProvider.invoices.where((inv) {
+      if (inv.customerId != supplier.id) return false;
+      if (!inv.type.startsWith('شراء')) return false; // فقط فواتير الشراء
+
+      if (_selectedDateRange != null) {
+        if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !inv.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // ترتيب حسب التاريخ (الأقدم أولاً)
+    supplierInvoices.sort((a, b) => a.date.compareTo(b.date));
+
+    // حسابات
+    double totalPurchased = 0;
+    double totalReturned = 0;
+
+    for (var inv in supplierInvoices) {
+      if (inv.type == 'شراء-مرتجع') {
+        totalReturned += inv.total;
+      } else {
+        totalPurchased += inv.total;
+      }
+    }
+
+    if (supplierInvoices.isEmpty) {
+      return const Center(
+        child: Text(
+          'لا توجد فواتير شراء في الفترة المحددة',
+          style: TextStyle(fontSize: 16, color: Colors.grey),
         ),
-      ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: supplierInvoices.length + 1,
+      itemBuilder: (ctx, i) {
+        // رأس الجدول
+        if (i == 0) {
+          return Container(
+            color: Colors.indigo[50],
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: Text('التاريخ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
+                Expanded(flex: 2, child: Text('الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
+                Expanded(flex: 2, child: Text('النوع', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
+                Expanded(flex: 2, child: Text('المبلغ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]), textAlign: TextAlign.right)),
+              ],
+            ),
+          );
+        }
+
+        final invoice = supplierInvoices[i - 1];
+        final date = invoice.date;
+        final isReturned = invoice.type == 'شراء-مرتجع';
+        
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text('${date.day}/${date.month}/${date.year}'),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '#${invoice.invoiceNo}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    invoice.type.replaceAll('شراء-', ''),
+                    style: TextStyle(
+                      color: isReturned ? Colors.orange : Colors.blue,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '${invoice.total.toStringAsFixed(2)} ج',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isReturned ? Colors.orange : Colors.blue,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

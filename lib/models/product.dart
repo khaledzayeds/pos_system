@@ -55,8 +55,8 @@ class Product extends HiveObject {
     this.notes,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : this.createdAt = createdAt ?? DateTime.now(),
-        this.updatedAt = updatedAt ?? DateTime.now();
+  })  : createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now();
 
   bool get isLowStock => quantity <= minStock && quantity > 0;
   

@@ -1,10 +1,12 @@
+// lib/screens/main_navigation_screen.dart
 import 'package:flutter/material.dart';
-import 'package:prosto_pos/screens/sales_screen.dart';
-import 'package:prosto_pos/screens/purchases_screen.dart';
-import 'package:prosto_pos/screens/products_screen.dart';
-import 'package:prosto_pos/screens/reports_screen.dart';
-import 'package:prosto_pos/screens/finance_screen.dart';
-import 'package:prosto_pos/screens/settings_screen.dart';
+import 'finance_screen.dart';
+import 'sales_screen.dart';
+import 'purchases_screen.dart';
+import 'products_screen.dart';
+import 'reports_screen.dart';
+
+import 'settings_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({Key? key}) : super(key: key);
@@ -20,10 +22,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const SalesScreen(),
     const PurchasesScreen(),
     const ProductsScreen(),
-    ReportsScreen(),
-    // FinanceScreen(),
+     ReportsScreen(),
+    FinanceScreen(),
   ];
-  
+
   final List<String> _titles = [
     'المبيعات',
     'المشتريات',
@@ -43,15 +45,51 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ListTile(leading: const Icon(Icons.add_box), title: const Text('Add Product'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.bookmark_added), title: const Text('Add product open balance'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.point_of_sale), title: const Text('New Sale'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.add_shopping_cart), title: const Text('New Purchase'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.group), title: const Text('Add Trader or Wholesale Supplier'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.person_add), title: const Text('Add Customer'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.attach_money), title: const Text('Add Expense'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.payment), title: const Text('Pay customer/supplier'), onTap: () => _comingSoon()),
-                ListTile(leading: const Icon(Icons.receipt_long), title: const Text('Wholesale Invoice'), onTap: () => _comingSoon()),
+                ListTile(
+                  leading: const Icon(Icons.add_box),
+                  title: const Text('Add Product'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bookmark_added),
+                  title: const Text('Add product open balance'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.point_of_sale),
+                  title: const Text('New Sale'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.add_shopping_cart),
+                  title: const Text('New Purchase'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.group),
+                  title: const Text('Add Trader or Wholesale Supplier'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.person_add),
+                  title: const Text('Add Customer'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.attach_money),
+                  title: const Text('Add Expense'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.payment),
+                  title: const Text('Pay customer/supplier'),
+                  onTap: () => _comingSoon(),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.receipt_long),
+                  title: const Text('Wholesale Invoice'),
+                  onTap: () => _comingSoon(),
+                ),
               ],
             ),
           ),
@@ -100,7 +138,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.shopping_cart), label: 'المشتريات'),
           BottomNavigationBarItem(icon: Icon(Icons.inventory), label: 'المنتجات'),
           BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'التقارير'),
-          BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'المالية'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.account_balance_wallet), label: 'المالية'),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -149,8 +188,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ],
             ),
           ),
-
-          // Backup & Restore
           ListTile(
             leading: const Icon(Icons.backup, color: Colors.blue),
             title: const Text('Create Backup'),
@@ -167,10 +204,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               _comingSoon();
             },
           ),
-
           const Divider(height: 24),
-
-          // Settings
           ListTile(
             leading: const Icon(Icons.settings, color: Colors.grey),
             title: const Text(
@@ -185,7 +219,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               );
             },
           ),
-
           ListTile(
             leading: const Icon(Icons.print, color: Colors.grey),
             title: const Text('Printer'),
@@ -194,10 +227,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               _comingSoon();
             },
           ),
-
           const Divider(height: 24),
-
-          // About & More
           ListTile(
             leading: const Icon(Icons.info_outline, color: Colors.teal),
             title: const Text('About the App'),

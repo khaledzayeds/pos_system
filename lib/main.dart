@@ -2,51 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+
 import 'database/hive_service.dart';
+
+// Adapters
 import 'adapters/product_adapter.dart';
 import 'adapters/customer_adapter.dart';
 import 'adapters/supplier_adapter.dart';
 import 'adapters/invoice_adapter.dart';
 import 'adapters/invoice_item_adapter.dart';
-import 'providers/payments_provider.dart';
+import 'adapters/payment_adapter.dart';
+
+// Models
+import 'models/payment.dart';
+
+// Providers
 import 'providers/products_provider.dart';
 import 'providers/customers_provider.dart';
 import 'providers/suppliers_provider.dart';
 import 'providers/invoices_provider.dart';
+import 'providers/payments_provider.dart';
+
 import 'screens/main_navigation_screen.dart';
-import 'adapters/payment_adapter.dart';
 
-
-
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await HiveService.init();
-
-  // ✅ تسجيل الـ Adapters بطريقة آمنة (مع التحقق)
+  // 1) سجّل كل Adapters قبل فتح أي صندوق
   _registerAllAdapters();
+
+  // 2) الآن فعّل Hive وافتح الصناديق عبر الخدمة المركزية
+  //    تأكد أن init تفتح 'payments' كـ Box<Payment>
+  await HiveService.init();
 
   runApp(const ProstoApp());
 }
 
 void _registerAllAdapters() {
-  // تسجيل بدون تكرار
-  if (!Hive.isAdapterRegistered(0)) {
+  // استخدم typeId الخاص بكل Adapter لتجنب التعارض مع أرقام ثابتة
+  if (!Hive.isAdapterRegistered(ProductAdapter().typeId)) {
     Hive.registerAdapter(ProductAdapter());
   }
-  if (!Hive.isAdapterRegistered(1)) {
+  if (!Hive.isAdapterRegistered(CustomerAdapter().typeId)) {
     Hive.registerAdapter(CustomerAdapter());
   }
-  if (!Hive.isAdapterRegistered(2)) {
+  if (!Hive.isAdapterRegistered(SupplierAdapter().typeId)) {
     Hive.registerAdapter(SupplierAdapter());
   }
-  if (!Hive.isAdapterRegistered(3)) {
+  if (!Hive.isAdapterRegistered(InvoiceAdapter().typeId)) {
     Hive.registerAdapter(InvoiceAdapter());
   }
-  if (!Hive.isAdapterRegistered(4)) {
+  if (!Hive.isAdapterRegistered(InvoiceItemAdapter().typeId)) {
     Hive.registerAdapter(InvoiceItemAdapter());
   }
-  if (!Hive.isAdapterRegistered(5)) {
+  if (!Hive.isAdapterRegistered(PaymentAdapter().typeId)) {
     Hive.registerAdapter(PaymentAdapter());
   }
 }
@@ -62,16 +71,16 @@ class ProstoApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => CustomersProvider()),
         ChangeNotifierProvider(create: (_) => SuppliersProvider()),
         ChangeNotifierProvider(create: (_) => InvoicesProvider()),
-       // ChangeNotifierProvider(create: (_) => PaymentsProvider()),
+        // تمرير صندوق المدفوعات المفتوح إلى المزود
+        ChangeNotifierProvider(
+          create: (_) => PaymentsProvider(Hive.box<Payment>('payments')),
+        ),
       ],
       child: MaterialApp(
         title: 'Prosto Clone',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.green[700]!,
-            primary: Colors.green[700],
-            secondary: Colors.green[200],
-            background: Colors.white,
+            seedColor: Colors.green.shade700,
           ),
           useMaterial3: true,
           fontFamily: 'Cairo',

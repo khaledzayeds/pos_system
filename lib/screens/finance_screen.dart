@@ -1,136 +1,123 @@
-// lib/screens/finance_screen.dart
+// lib/screens/finance/finance_screen.dart
 import 'package:flutter/material.dart';
-import 'record_payment_screen.dart';
+import 'finance/add_receipt_screen.dart';
+import 'finance/add_payment_screen.dart';
+import 'finance/cashbook_screen.dart';
 
 class FinanceScreen extends StatelessWidget {
-  FinanceScreen({Key? key}) : super(key: key);
+  const FinanceScreen({super.key});
 
-  final List<Map<String, dynamic>> financeItems = [
+  final List<Map<String, dynamic>> _financeItems = const [
     {
-      'title': 'تسجيل دفعة',
-      'icon': Icons.payment,
-      'color': Colors.teal,
-     // 'screen': const RecordPaymentScreen(),
+      'title': 'سند قبض',
+      'icon': Icons.download_done,
+      'color': Colors.green,
+      'screen': AddReceiptScreen(),
     },
     {
-      'title': 'الحسابات',
-      'icon': Icons.account_balance,
-      'color': Colors.blue,
-      'screen': null, // TODO: قريبا
-    },
-    {
-      'title': 'المصاريف',
-      'icon': Icons.money_off,
+      'title': 'سند صرف',
+      'icon': Icons.upload,
       'color': Colors.red,
-      'screen': null, // TODO: قريبا
+      'screen': AddPaymentScreen(),
+
     },
     {
-      'title': 'الشركاء',
-      'icon': Icons.people,
-      'color': Colors.purple,
-      'screen': null, // TODO: قريبا
-    },
-    {
-      'title': 'التدفق النقدي',
-      'icon': Icons.trending_down,
-      'color': Colors.amber,
-      'screen': null, // TODO: قريبا
-    },
-    {
-      'title': 'الديون',
+      'title': 'دفتر الخزينة',
       'icon': Icons.receipt_long,
+      'color': Colors.teal,
+      'screen': CashbookScreen(),
+    },
+    {
+      'title': 'تقرير المصروفات',
+      'icon': Icons.money_off,
       'color': Colors.orange,
-      'screen': null, // TODO: قريبا
+    },
+    {
+      'title': 'الملخص المالي',
+      'icon': Icons.pie_chart,
+      'color': Colors.blue,
+    },
+    {
+      'title': 'كشف حساب عميل',
+      'icon': Icons.person_search,
+      'color': Colors.cyan,
+    },
+    {
+      'title': 'كشف حساب مورد',
+      'icon': Icons.supervisor_account,
+      'color': Colors.purple,
+    },
+    {
+      'title': 'التصدير',
+      'icon': Icons.file_download,
+      'color': Colors.blueGrey,
     },
   ];
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final crossAxisCount = screenWidth > 1200
-        ? 4
-        : screenWidth > 900
-            ? 3
-            : screenWidth > 600
-                ? 2
-                : 1;
+    final width = MediaQuery.of(context).size.width;
+    final crossAxisCount = width > 1200
+        ? 5
+        : width > 900
+            ? 4
+            : width > 600
+                ? 3
+                : 2;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الماليات'),
-        backgroundColor: Colors.teal,
-        elevation: 0,
+        title: const Text('المالية'),
+        backgroundColor: Colors.green,
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         child: GridView.builder(
+          itemCount: _financeItems.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
             childAspectRatio: 1,
-            crossAxisSpacing: 16,
+            crossAxisSpacing: 14,
             mainAxisSpacing: 16,
           ),
-          itemCount: financeItems.length,
-          itemBuilder: (context, index) {
-            final item = financeItems[index];
-            final screen = item['screen'];
-
-            return GestureDetector(
+          itemBuilder: (ctx, i) {
+            final item = _financeItems[i];
+            return InkWell(
+              borderRadius: BorderRadius.circular(12),
               onTap: () {
-                if (screen != null) {
+                if (item['screen'] != null) {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => screen),
+                    MaterialPageRoute(
+                        builder: (_) => item['screen'] as Widget),
                   );
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('${item['title']} قيد التطوير'),
-                      backgroundColor: Colors.grey,
-                    ),
+                    SnackBar(content: Text('قريبًا: ${item['title']}')),
                   );
                 }
               },
               child: Card(
-                elevation: 4,
+                elevation: 2,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(
-                      colors: [
-                        (item['color'] as Color).withOpacity(0.3),
-                        (item['color'] as Color).withOpacity(0.1),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
+                    borderRadius: BorderRadius.circular(12)),
+                child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: (item['color'] as Color).withOpacity(0.2),
-                        ),
-                        child: Icon(
-                          item['icon'],
-                          size: 40,
-                          color: item['color'],
-                        ),
+                      CircleAvatar(
+                        radius: 25,
+                        backgroundColor:
+                            (item['color'] as Color).withOpacity(0.18),
+                        child: Icon(item['icon'],
+                            color: item['color'], size: 28),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
                       Text(
                         item['title'],
-                        textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
+                            fontWeight: FontWeight.bold, fontSize: 15),
+                        textAlign: TextAlign.center,
                       ),
                     ],
                   ),

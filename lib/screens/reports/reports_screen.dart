@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:prosto_pos/screens/aging_report_screen.dart';
-import 'package:prosto_pos/screens/export_screen.dart';
+import 'package:prosto_pos/screens/reports/aging_report_screen.dart';
+import 'package:prosto_pos/screens/reports/expenses_report_screen.dart';
+import 'package:prosto_pos/screens/reports/export_screen.dart';
 import 'profit_dashboard_screen.dart';
 
 import 'purchases_report_screen.dart';
 import 'inventory_movement_report_screen.dart';
-import 'customer_account_statement_screen.dart';
-import 'supplier_account_statement_screen.dart';
-import 'users_performance_report_screen.dart';
+import '../customer_account_statement_screen.dart';
+import '../supplier_account_statement_screen.dart';
+import '../users_performance_report_screen.dart';
 import 'inventory_report_screen.dart';
 
 
@@ -71,6 +72,11 @@ class ReportsScreen extends StatelessWidget {
       'icon': Icons.file_download,
       'color': Colors.blueGrey,
     },
+    {
+      'title': 'تقرير المصروفات',
+      'icon': Icons.money_off,
+      'color': Colors.pink,
+    },
   ];
 
   // ربط كل تقرير بصفحته (أضف الصفحات تدريجياً)
@@ -93,6 +99,10 @@ class ReportsScreen extends StatelessWidget {
     'جرد المخزون': () => const InventoryReportScreen(),
     'أعمار الديون': () => const AgingReportScreen(),
     'التصدير لإكسل/PDF': () => const ExportScreen(),
+    'تقرير المصروفات': () => const ExpensesReportScreen(),
+
+
+   
 
     // أضف باقي الصفحات هنا عند إنشائها
   };

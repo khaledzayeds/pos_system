@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/invoices_provider.dart';
-import '../providers/suppliers_provider.dart';
-import '../models/invoice.dart';
+import '../../providers/invoices_provider.dart';
+import '../../providers/suppliers_provider.dart';
+import '../../models/invoice.dart';
 
 class PurchasesReportScreen extends StatefulWidget {
   const PurchasesReportScreen({Key? key}) : super(key: key);

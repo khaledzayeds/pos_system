@@ -8,6 +8,9 @@ import 'add_customer_screen.dart';
 import 'add_sale_screen.dart';
 import 'return_invoice_screen.dart';
 
+
+
+
 class SalesScreen extends StatefulWidget {
   const SalesScreen({Key? key}) : super(key: key);
 
@@ -111,34 +114,104 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
         final invoice = filteredInvoices[i];
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.green[700],
-              child: Text(
-                '${invoice.invoiceNo}',
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+          elevation: 2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: InkWell(
+            onTap: () => _showInvoiceOptions(invoice),
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  // === رقم الفاتورة (أيقونة) ===
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: Colors.green[100],
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '#${invoice.invoiceNo}',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          invoice.type,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  
+                  // === معلومات الفاتورة ===
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          invoice.customerName ?? 'عميل غير معروف',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'التاريخ: ${invoice.date.day}/${invoice.date.month}/${invoice.date.year}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  
+                  // === الإجمالي ===
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${invoice.total.toStringAsFixed(2)} ج',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green[700],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.green[50],
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.green[200]!),
+                        ),
+                        child: Text(
+                          'عرض',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            title: Text(invoice.customerName ?? 'عميل غير معروف'),
-            subtitle: Text(
-              'تاريخ: ${invoice.date.year}-${invoice.date.month}-${invoice.date.day}\n'
-              'إجمالي: ${invoice.total.toStringAsFixed(2)} ج',
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  invoice.type,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green[700]
-                  ),
-                ),
-              ],
-            ),
-            isThreeLine: true,
-            onTap: () => _showInvoiceOptions(invoice),
           ),
         );
       },
@@ -179,11 +252,14 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
                   itemCount: provider.customers.length,
                   itemBuilder: (context, i) {
                     final customer = provider.customers[i];
+                    // ✅ عكس إشارة الرصيد للعرض
+                    final displayBalance = -customer.balance;
+                    
                     return Card(
                       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: customer.balance >= 0 ? Colors.green : Colors.red,
+                          backgroundColor: displayBalance > 0 ? Colors.red : Colors.green,
                           child: Text(
                             customer.name[0].toUpperCase(),
                             style: const TextStyle(color: Colors.white),
@@ -195,13 +271,16 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              '${customer.balance.toStringAsFixed(2)} ج',
+                              '${displayBalance.abs().toStringAsFixed(2)} ج',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: customer.balance >= 0 ? Colors.green : Colors.red,
+                                color: displayBalance > 0 ? Colors.red : Colors.green,
                               ),
                             ),
-                            Text(customer.balanceStatus, style: const TextStyle(fontSize: 12)),
+                            Text(
+                              displayBalance > 0 ? 'عليه' : 'له',
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ],
                         ),
                         onTap: () => _showCustomerOptions(customer),
@@ -215,56 +294,55 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
   }
 
   void _showInvoiceOptions(Invoice invoice) {
-  final invoicesProvider = context.read<InvoicesProvider>();
-  
-  showDialog(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('خيارات الفاتورة'),
-      content: Text(
-        'فاتورة رقم: ${invoice.invoiceNo}\n'
-        'العميل: ${invoice.customerName}\n'
-        'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            Navigator.pop(ctx);
-            _showInvoiceDetails(invoice, invoicesProvider);
-          },
-          child: const Text('عرض التفاصيل'),
+    final invoicesProvider = context.read<InvoicesProvider>();
+    
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('خيارات الفاتورة'),
+        content: Text(
+          'فاتورة رقم: ${invoice.invoiceNo}\n'
+          'العميل: ${invoice.customerName}\n'
+          'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
         ),
-        if (invoice.type != 'مرتجع')
+        actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ReturnInvoiceScreen(originalInvoice: invoice),
-                ),
+              _showInvoiceDetails(invoice, invoicesProvider);
+            },
+            child: const Text('عرض التفاصيل'),
+          ),
+          if (invoice.type != 'مرتجع')
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ReturnInvoiceScreen(originalInvoice: invoice),
+                  ),
+                );
+              },
+              child: const Text('مرتجع', style: TextStyle(color: Colors.orange)),
+            ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('قيد التطوير: طباعة')),
               );
             },
-            child: const Text('مرتجع', style: TextStyle(color: Colors.orange)),
+            child: const Text('طباعة'),
           ),
-        TextButton(
-          onPressed: () {
-            Navigator.pop(ctx);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('قيد التطوير: طباعة')),
-            );
-          },
-          child: const Text('طباعة'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('إغلاق'),
-        ),
-      ],
-    ),
-  );
-}
-
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showInvoiceDetails(Invoice invoice, InvoicesProvider provider) {
     final items = provider.getInvoiceItems(invoice.id);

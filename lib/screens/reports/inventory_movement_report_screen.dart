@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/invoices_provider.dart';
-import '../providers/products_provider.dart';
+import '../../providers/invoices_provider.dart';
+import '../../providers/products_provider.dart';
 
 class InventoryMovementReportScreen extends StatefulWidget {
   const InventoryMovementReportScreen({Key? key}) : super(key: key);

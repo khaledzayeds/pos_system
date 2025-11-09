@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/customers_provider.dart';
-import '../providers/invoices_provider.dart';
+import '../../providers/customers_provider.dart';
+import '../../providers/invoices_provider.dart';
 
 class AgingReportScreen extends StatefulWidget {
   const AgingReportScreen({Key? key}) : super(key: key);

@@ -1,12 +1,18 @@
 // lib/screens/main_navigation_screen.dart
 import 'package:flutter/material.dart';
-import 'finance_screen.dart';
+import 'home_screen.dart';
+import 'add_product_screen.dart';
+import 'add_purchase_screen.dart';
+import 'add_sale_screen.dart';
+import 'finance/finance_screen.dart';
 import 'sales_screen.dart';
 import 'purchases_screen.dart';
 import 'products_screen.dart';
-import 'reports_screen.dart';
-
+import 'reports/reports_screen.dart';
 import 'settings_screen.dart';
+import 'finance/add_receipt_screen.dart';
+import 'finance/add_payment_screen.dart';
+import 'finance/add_expense_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({Key? key}) : super(key: key);
@@ -16,19 +22,21 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _currentIndex = 0;
+  int _currentIndex = 2; // ✅ Home في النص (الرئيسية)
 
   final List<Widget> _screens = [
-    const SalesScreen(),
-    const PurchasesScreen(),
-    const ProductsScreen(),
-     ReportsScreen(),
-    FinanceScreen(),
+    const SalesScreen(),        // 0
+    const PurchasesScreen(),    // 1
+    const HomeScreen(),         // 2 ← الرئيسية (في النص)
+    const ProductsScreen(),     // 3
+    ReportsScreen(),            // 4
+    FinanceScreen(),            // 5
   ];
 
   final List<String> _titles = [
     'المبيعات',
     'المشتريات',
+    'لوحة التحكم',              // ← عنوان Home
     'المنتجات',
     'التقارير',
     'المالية',
@@ -46,62 +54,76 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.add_box),
-                  title: const Text('Add Product'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.receipt, color: Colors.blue),
+                  title: const Text('فاتورة بيع'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddSaleScreen()),
+                    );
+                  },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.bookmark_added),
-                  title: const Text('Add product open balance'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.shopping_bag, color: Colors.orange),
+                  title: const Text('فاتورة شراء'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddPurchaseScreen()),
+                    );
+                  },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.point_of_sale),
-                  title: const Text('New Sale'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.add_box, color: Colors.green),
+                  title: const Text('إضافة منتج'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddProductScreen()),
+                    );
+                  },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.add_shopping_cart),
-                  title: const Text('New Purchase'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.arrow_downward, color: Colors.lightGreen),
+                  title: const Text('سند قبض'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddReceiptScreen()),
+                    );
+                  },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.group),
-                  title: const Text('Add Trader or Wholesale Supplier'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.arrow_upward, color: Colors.red),
+                  title: const Text('سند صرف'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddPaymentScreen()),
+                    );
+                  },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.person_add),
-                  title: const Text('Add Customer'),
-                  onTap: () => _comingSoon(),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.attach_money),
-                  title: const Text('Add Expense'),
-                  onTap: () => _comingSoon(),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.payment),
-                  title: const Text('Pay customer/supplier'),
-                  onTap: () => _comingSoon(),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.receipt_long),
-                  title: const Text('Wholesale Invoice'),
-                  onTap: () => _comingSoon(),
+                  leading: const Icon(Icons.money, color: Colors.purple),
+                  title: const Text('إضافة مصروف'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddExpenseScreen()),
+                    );
+                  },
                 ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  void _comingSoon() {
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('قيد التطوير - Coming Soon')),
     );
   }
 
@@ -134,12 +156,30 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           });
         },
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.sell), label: 'المبيعات'),
-          BottomNavigationBarItem(icon: Icon(Icons.shopping_cart), label: 'المشتريات'),
-          BottomNavigationBarItem(icon: Icon(Icons.inventory), label: 'المنتجات'),
-          BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'التقارير'),
           BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet), label: 'المالية'),
+            icon: Icon(Icons.sell),
+            label: 'المبيعات',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.shopping_cart),
+            label: 'المشتريات',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'الرئيسية',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.inventory),
+            label: 'المنتجات',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.bar_chart),
+            label: 'التقارير',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.account_balance_wallet),
+            label: 'المالية',
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -170,7 +210,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
                 SizedBox(height: 12),
                 Text(
-                  'Prosto POS',
+                  'نظام الفواتير',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -265,11 +305,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
+  void _comingSoon() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('قيد التطوير - Coming Soon')),
+    );
+  }
+
   void _showAboutDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Prosto POS System'),
+        title: const Text('نظام الفواتير'),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,7 +325,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             Text('© 2025 All Rights Reserved'),
             SizedBox(height: 8),
             Text(
-              'Pro Point of Sale System for Retail & Wholesale',
+              'نظام نقاط البيع احترافي',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
@@ -287,7 +333,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: const Text('حسناً'),
           ),
         ],
       ),

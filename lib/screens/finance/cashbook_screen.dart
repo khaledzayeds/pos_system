@@ -20,6 +20,7 @@ class _CashbookScreenState extends State<CashbookScreen> {
     {'value': 'purchase', 'label': 'مشتريات'},
     {'value': 'receipt', 'label': 'قبوض'},
     {'value': 'payout', 'label': 'صرفيات'},
+
   ];
 
   @override
@@ -36,6 +37,7 @@ class _CashbookScreenState extends State<CashbookScreen> {
         if (_selectedCategory == 'purchase' && !e.description.contains('مشتريات')) return false;
         if (_selectedCategory == 'receipt' && e.type != 'receipt') return false;
         if (_selectedCategory == 'payout' && e.type != 'payout') return false;
+        
       }
       return true;
     }).toList();

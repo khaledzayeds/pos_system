@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/invoices_provider.dart';
-import '../providers/products_provider.dart';
-import '../providers/customers_provider.dart';
-import '../providers/suppliers_provider.dart';
+import '../../providers/invoices_provider.dart';
+import '../../providers/products_provider.dart';
+import '../../providers/customers_provider.dart';
+import '../../providers/suppliers_provider.dart';
 
 class ProfitDashboardScreen extends StatefulWidget {
   const ProfitDashboardScreen({Key? key}) : super(key: key);

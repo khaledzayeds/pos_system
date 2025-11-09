@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'adapters/expense_adapter.dart';
 import 'database/hive_service.dart';
 
 // Adapters
@@ -12,6 +13,7 @@ import 'adapters/supplier_adapter.dart';
 import 'adapters/invoice_adapter.dart';
 import 'adapters/invoice_item_adapter.dart';
 import 'adapters/payment_adapter.dart';
+import 'adapters/expense_adapter.dart';
 
 // Models
 import 'models/payment.dart';
@@ -22,6 +24,7 @@ import 'providers/customers_provider.dart';
 import 'providers/suppliers_provider.dart';
 import 'providers/invoices_provider.dart';
 import 'providers/payments_provider.dart';
+import 'providers/expenses_provider.dart';
 
 import 'screens/main_navigation_screen.dart';
 
@@ -58,6 +61,10 @@ void _registerAllAdapters() {
   if (!Hive.isAdapterRegistered(PaymentAdapter().typeId)) {
     Hive.registerAdapter(PaymentAdapter());
   }
+  if (!Hive.isAdapterRegistered(ExpenseAdapter().typeId)) {
+  Hive.registerAdapter(ExpenseAdapter());
+  }
+
 }
 
 class ProstoApp extends StatelessWidget {
@@ -71,13 +78,18 @@ class ProstoApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => CustomersProvider()),
         ChangeNotifierProvider(create: (_) => SuppliersProvider()),
         ChangeNotifierProvider(create: (_) => InvoicesProvider()),
+        
+        
         // تمرير صندوق المدفوعات المفتوح إلى المزود
         ChangeNotifierProvider(
           create: (_) => PaymentsProvider(Hive.box<Payment>('payments')),
+
         ),
+        ChangeNotifierProvider(create: (_) => ExpensesProvider()), // Create instance of ExpensesProvider
+
       ],
       child: MaterialApp(
-        title: 'Prosto Clone',
+        title: 'zokaa sales point',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: Colors.green.shade700,

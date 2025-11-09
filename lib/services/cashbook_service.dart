@@ -1,5 +1,6 @@
 // lib/services/cashbook_service.dart
 import 'package:hive_flutter/hive_flutter.dart';
+import '../models/expense.dart';
 import '../models/invoice.dart';
 import '../models/payment.dart';
 
@@ -38,6 +39,20 @@ class CashbookService {
     } catch (e) {
       print('Error: $e');
     }
+    // في getCashbookEntries
+try {
+  final expensesBox = Hive.box<Expense>('expenses');
+  for (var expense in expensesBox.values) {
+    entries.add(CashbookEntry(
+      date: expense.date,
+      description: 'مصروف - ${expense.category}',
+      amount: expense.amount,
+      type: 'payout',
+    ));
+  }
+} catch (e) {
+  print('Error: $e');
+}
 
     entries.sort((a, b) => a.date.compareTo(b.date));
     return entries;
@@ -73,6 +88,14 @@ class CashbookService {
     } catch (e) {
       print('Error: $e');
     }
+    try {
+  final expensesBox = Hive.box<Expense>('expenses');
+  for (var expense in expensesBox.values) {
+    balance -= expense.amount;
+  }
+} catch (e) {
+  print('Error: $e');
+}
 
     return balance;
   }

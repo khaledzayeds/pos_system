@@ -1,5 +1,8 @@
 // lib/screens/finance/add_payment_screen.dart
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/customers_provider.dart';
+import '../../providers/payments_provider.dart';
 
 class AddPaymentScreen extends StatefulWidget {
   const AddPaymentScreen({super.key});
@@ -12,16 +15,10 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
 
   DateTime _date = DateTime.now();
-  String _method = 'cash';
   String? _selectedCustomerId;
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
-
-  List<Map<String, dynamic>> _customers = [
-    {'id': '1', 'name': 'أحمد محمد', 'balance': 5000},
-    {'id': '2', 'name': 'فاطمة علي', 'balance': 3500},
-    {'id': '3', 'name': 'محمود حسن', 'balance': 2000},
-  ];
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -32,133 +29,155 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedCustomer = _selectedCustomerId == null
-        ? null
-        : _customers.firstWhere((c) => c['id'] == _selectedCustomerId);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('سند صرف'),
         backgroundColor: Colors.red[700],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (selectedCustomer != null)
-                Card(
-                  color: Colors.red[50],
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          selectedCustomer['name'],
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
+      body: Consumer<CustomersProvider>(
+        builder: (ctx, customersProvider, _) {
+          final allCustomers = customersProvider.customers;
+          
+          final selectedCustomer = () {
+            if (_selectedCustomerId == null) return null;
+            final matches = allCustomers.where((c) => c.id == _selectedCustomerId);
+            return matches.isEmpty ? null : matches.first;
+          }();
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (selectedCustomer != null)
+                    Card(
+                      color: Colors.red[50],
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedCustomer.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'الرصيد: ${(-selectedCustomer.balance).toStringAsFixed(2)} ج',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: (-selectedCustomer.balance) > 0
+                                    ? Colors.red
+                                    : Colors.green,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              (-selectedCustomer.balance) > 0
+                                  ? '(العميل عليه ${(-selectedCustomer.balance).toStringAsFixed(2)} ج)'
+                                  : (-selectedCustomer.balance) < 0
+                                      ? '(أنت مديون للعميل بـ ${(selectedCustomer.balance).toStringAsFixed(2)} ج)'
+                                      : '(الحساب صفر)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'الرصيد: ${selectedCustomer['balance'].toStringAsFixed(2)} ج',
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                      ],
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('التاريخ: ${_fmtDate(_date)}'),
+                      ),
+                      TextButton(
+                        onPressed: _pickDate,
+                        child: const Text('اختيار'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _selectedCustomerId,
+                    decoration: const InputDecoration(
+                      labelText: 'اختر العميل',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: null,
+                        child: Text('-- بدون عميل --'),
+                      ),
+                      ...allCustomers.map((c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text(
+                                '${c.name} (${(-c.balance).toStringAsFixed(2)})'),
+                          )),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _selectedCustomerId = v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _amountCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'المبلغ المدفوع',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (_) {
+                      if (_amountCtrl.text.isEmpty) return 'أدخل مبلغاً';
+                      final v = double.tryParse(_amountCtrl.text);
+                      if (v == null || v <= 0) return 'أدخل مبلغاً صحيحاً';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'ملاحظة',
+                      border: OutlineInputBorder(),
+                    ),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _saving ? null : _save,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red[700],
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            )
+                          : const Text('حفظ سند الصرف'),
                     ),
                   ),
-                ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('التاريخ: ${_fmtDate(_date)}'),
-                  ),
-                  TextButton(
-                    onPressed: _pickDate,
-                    child: const Text('اختيار'),
-                  ),
                 ],
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField(
-                value: _method,
-                decoration: const InputDecoration(
-                  labelText: 'الطريقة',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'cash', child: Text('نقدي')),
-                  DropdownMenuItem(value: 'bank', child: Text('بنك')),
-                ],
-                onChanged: (v) {
-                  setState(() => _method = v ?? 'cash');
-                },
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                value: _selectedCustomerId,
-                decoration: const InputDecoration(
-                  labelText: 'اختر العميل',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('-- بدون عميل --'),
-                  ),
-                  ..._customers.map((c) => DropdownMenuItem<String?>(
-                        value: c['id'] as String?,
-                        child: Text('${c['name']} (${c['balance'].toStringAsFixed(2)})'),
-                      )),
-                ],
-                onChanged: (String? v) {
-                  setState(() => _selectedCustomerId = v);
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _amountCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'المبلغ',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (_) {
-                  if (_amountCtrl.text.isEmpty) return 'أدخل مبلغاً';
-                  final v = double.tryParse(_amountCtrl.text);
-                  if (v == null || v <= 0) return 'أدخل مبلغاً صحيحاً';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _noteCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظة',
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _save,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red[700],
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: const Text('حفظ سند الصرف'),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -168,23 +187,90 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
       context: context,
       initialDate: _date,
       firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      lastDate: DateTime.now(),
     );
     if (picked != null && mounted) {
       setState(() => _date = picked);
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedCustomerId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر عميلاً')),
+      );
+      return;
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('✓ تم حفظ سند الصرف')),
-    );
+    setState(() => _saving = true);
 
-    Future.delayed(const Duration(seconds: 1), () {
-      if (mounted) Navigator.pop(context);
-    });
+    try {
+      final amount = double.parse(_amountCtrl.text);
+      final customersProvider = context.read<CustomersProvider>();
+      final paymentsProvider = context.read<PaymentsProvider>();
+
+      final selectedCustomer = customersProvider.customers
+          .firstWhere((c) => c.id == _selectedCustomerId);
+
+      // ✅ 1. حفظ سند الصرف في PaymentsProvider
+      final result = await paymentsProvider.addPayment(
+        date: _date,
+        method: 'cash',
+        amount: amount,
+        partyType: 'customer',
+        partyId: _selectedCustomerId,
+        note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+        paymentType: 'payment',
+      );
+
+      if (!result['success']) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('فشل حفظ السند: ${result['message']}')),
+          );
+        }
+        return;
+      }
+
+      // ✅ 2. تحديث رصيد العميل (الرصيد بينقص لما تدفع للعميل)
+      final newBalance = selectedCustomer.balance - amount;
+      await customersProvider.updateCustomerBalance(
+        _selectedCustomerId!,
+        newBalance,
+      );
+
+      if (!mounted) return;
+
+      // ✅ 3. رسالة النجاح
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '✓ تم صرف ${amount.toStringAsFixed(2)} ج لـ ${selectedCustomer.name}',
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
+          _amountCtrl.clear();
+          _noteCtrl.clear();
+          setState(() => _selectedCustomerId = null);
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطأ: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   String _fmtDate(DateTime d) =>

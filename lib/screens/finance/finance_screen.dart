@@ -1,8 +1,12 @@
 // lib/screens/finance/finance_screen.dart
 import 'package:flutter/material.dart';
-import 'finance/add_receipt_screen.dart';
-import 'finance/add_payment_screen.dart';
-import 'finance/cashbook_screen.dart';
+import 'package:prosto_pos/screens/finance/export_dialog.dart';
+import 'package:prosto_pos/screens/finance/finance_reports_screen.dart';
+import 'package:prosto_pos/screens/reports/export_screen.dart' hide ExportScreen;
+import 'add_receipt_screen.dart';
+import 'add_payment_screen.dart';
+import 'cashbook_screen.dart';
+import 'add_expense_screen.dart';
 
 class FinanceScreen extends StatelessWidget {
   const FinanceScreen({super.key});
@@ -19,7 +23,6 @@ class FinanceScreen extends StatelessWidget {
       'icon': Icons.upload,
       'color': Colors.red,
       'screen': AddPaymentScreen(),
-
     },
     {
       'title': 'دفتر الخزينة',
@@ -28,29 +31,23 @@ class FinanceScreen extends StatelessWidget {
       'screen': CashbookScreen(),
     },
     {
-      'title': 'تقرير المصروفات',
+      'title': 'إضافة مصروف', // ✅ بدل "تقرير المصروفات"
       'icon': Icons.money_off,
       'color': Colors.orange,
+      'screen': const AddExpenseScreen(), // الشاشة الأولى
     },
     {
       'title': 'الملخص المالي',
       'icon': Icons.pie_chart,
       'color': Colors.blue,
+      'screen': const FinanceReportsScreen(), // شاشة الملخص المالي غير مضافة بعد
     },
-    {
-      'title': 'كشف حساب عميل',
-      'icon': Icons.person_search,
-      'color': Colors.cyan,
-    },
-    {
-      'title': 'كشف حساب مورد',
-      'icon': Icons.supervisor_account,
-      'color': Colors.purple,
-    },
+    
     {
       'title': 'التصدير',
       'icon': Icons.file_download,
       'color': Colors.blueGrey,
+      'screen': const ExportScreen(), // شاشة التصدير غير مضافة بعد
     },
   ];
 
@@ -88,8 +85,7 @@ class FinanceScreen extends StatelessWidget {
                 if (item['screen'] != null) {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                        builder: (_) => item['screen'] as Widget),
+                    MaterialPageRoute(builder: (_) => item['screen'] as Widget),
                   );
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -109,8 +105,8 @@ class FinanceScreen extends StatelessWidget {
                         radius: 25,
                         backgroundColor:
                             (item['color'] as Color).withOpacity(0.18),
-                        child: Icon(item['icon'],
-                            color: item['color'], size: 28),
+                        child:
+                            Icon(item['icon'], color: item['color'], size: 28),
                       ),
                       const SizedBox(height: 10),
                       Text(

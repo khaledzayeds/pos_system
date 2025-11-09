@@ -2,6 +2,7 @@
 import 'package:hive_flutter/hive_flutter.dart';
 
 // Typed box we need (payments)
+import '../models/expense.dart';
 import '../models/payment.dart';
 
 class HiveService {
@@ -15,6 +16,8 @@ class HiveService {
   static const String purchaseItemsBox = 'purchaseitems';
   static const String settingsBox = 'settings';
   static const String paymentsBox = 'payments'; // Typed: Payment
+  static const String expensesBox = 'expenses'; // Typed: Expense
+
 
   // التهيئة وفتح الصناديق
   static Future<void> init() async {
@@ -29,9 +32,13 @@ class HiveService {
     await _openBoxSafe(purchasesBox);
     await _openBoxSafe(purchaseItemsBox);
     await _openBoxSafe(settingsBox);
+    await Hive.openBox<Expense>('expenses');
+
+
 
     // افتح صندوق المدفوعات كTyped (يتطلب تسجيل PaymentAdapter مسبقاً)
     await _openTypedBoxSafe<Payment>(paymentsBox);
+
   }
 
   // فتح صندوق ديناميكي بأمان

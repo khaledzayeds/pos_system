@@ -1,4 +1,3 @@
-// lib/providers/payments_provider.dart
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -24,34 +23,49 @@ class PaymentsProvider with ChangeNotifier {
     return list;
   }
 
+  // ✅ إضافة getter ثاني بنفس الوظيفة (للتوافق)
+  List<Payment> get payments => all;
+
   // إنشاء معرفات
   final _uuid = const Uuid();
   String newId() => _uuid.v4();
 
   // إضافات مختصرة
   Future<Map<String, dynamic>> addReceipt({
-    DateTime? date,
-    required String method, // 'cash' | 'bank'
-    required double amount,
-    String partyType = Payment.partyGeneral, // 'customer'|'supplier'|'general'
-    String? partyId, // required if not 'general'
-    String? note,
-    String? invoiceId,
-  }) async {
-    return _add(
-      Payment(
-        id: newId(),
-        date: date ?? DateTime.now(),
-        type: Payment.typeReceipt,
-        partyType: partyType,
-        partyId: partyType == Payment.partyGeneral ? null : partyId,
-        method: method,
-        amount: amount,
-        note: note,
-        invoiceId: invoiceId,
-      ),
-    );
-  }
+  DateTime? date,
+  required String method,
+  required double amount,
+  String partyType = Payment.partyGeneral,
+  String? partyId,
+  String? note,
+  String? invoiceId,
+}) async {
+  print('🔍 addReceipt called:');
+  print('  - partyType: $partyType');
+  print('  - partyId: $partyId');
+  print('  - amount: $amount');
+  print('  - Box length before: ${_box.length}');
+  
+  final result = await _add(
+    Payment(
+      id: newId(),
+      date: date ?? DateTime.now(),
+      type: Payment.typeReceipt,
+      partyType: partyType,
+      partyId: partyType == Payment.partyGeneral ? null : partyId,
+      method: method,
+      amount: amount,
+      note: note,
+      invoiceId: invoiceId,
+    ),
+  );
+  
+  print('  - Box length after: ${_box.length}');
+  print('  - Result: $result');
+  
+  return result;
+}
+
 
   Future<Map<String, dynamic>> addPayment({
     DateTime? date,
@@ -60,7 +74,8 @@ class PaymentsProvider with ChangeNotifier {
     String partyType = Payment.partyGeneral, // 'customer'|'supplier'|'general'
     String? partyId, // required if not 'general'
     String? note,
-    String? invoiceId, required String paymentType,
+    String? invoiceId,
+    required String paymentType,
   }) async {
     return _add(
       Payment(

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:prosto_pos/screens/reports/aging_report_screen.dart';
-import 'package:prosto_pos/screens/reports/expenses_report_screen.dart';
-import 'package:prosto_pos/screens/reports/export_screen.dart';
+
+
+
+
+import 'aging_report_screen.dart';
+import 'expenses_report_screen.dart';
+import 'export_screen.dart';
 import 'profit_dashboard_screen.dart';
 
 import 'purchases_report_screen.dart';
@@ -10,6 +14,7 @@ import '../customer_account_statement_screen.dart';
 import '../supplier_account_statement_screen.dart';
 import '../users_performance_report_screen.dart';
 import 'inventory_report_screen.dart';
+import 'sales_report_screen.dart';
 
 
 
@@ -82,15 +87,7 @@ class ReportsScreen extends StatelessWidget {
   // ربط كل تقرير بصفحته (أضف الصفحات تدريجياً)
   final Map<String, Widget Function()> reportPages = {
     'الربحية والإحصائيات': () => const ProfitDashboardScreen(),
-    'تقرير المبيعات': () => Scaffold(
-          appBar: AppBar(
-            title: const Text('تقرير المبيعات'),
-            backgroundColor: Colors.teal,
-          ),
-          body: const Center(
-            child: Text('صفحة تقرير المبيعات غير متوفرة حالياً'),
-          ),
-        ),
+    'تقرير المبيعات': () => const SalesReportScreen(),
     'تقرير المشتريات': () => const PurchasesReportScreen(),
     'حركة المخزون': () => const InventoryMovementReportScreen(),
     'كشف حساب عميل': () => const CustomerAccountStatementScreen(),

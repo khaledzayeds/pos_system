@@ -1,7 +1,7 @@
-// lib/screens/finance/add_payment_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/customers_provider.dart';
+import '../../providers/suppliers_provider.dart';
 import '../../providers/payments_provider.dart';
 
 class AddPaymentScreen extends StatefulWidget {
@@ -15,7 +15,8 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
 
   DateTime _date = DateTime.now();
-  String? _selectedCustomerId;
+  String _partyType = 'customer'; // 'customer' أو 'supplier'
+  String? _selectedPartyId;
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   bool _saving = false;
@@ -34,15 +35,27 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
         title: const Text('سند صرف'),
         backgroundColor: Colors.red[700],
       ),
-      body: Consumer<CustomersProvider>(
-        builder: (ctx, customersProvider, _) {
-          final allCustomers = customersProvider.customers;
-          
-          final selectedCustomer = () {
-            if (_selectedCustomerId == null) return null;
-            final matches = allCustomers.where((c) => c.id == _selectedCustomerId);
-            return matches.isEmpty ? null : matches.first;
-          }();
+      body: Consumer2<CustomersProvider, SuppliersProvider>(
+        builder: (ctx, customersProvider, suppliersProvider, _) {
+          // ✅ اختيار القائمة حسب النوع
+          final allParties = _partyType == 'customer'
+              ? customersProvider.customers.map((c) => {
+                    'id': c.id,
+                    'name': c.name,
+                    'balance': -c.balance, // عكس الرصيد للعملاء
+                  }).toList()
+              : suppliersProvider.suppliers.map((s) => {
+                    'id': s.id,
+                    'name': s.name,
+                    'balance': s.balance,
+                  }).toList();
+
+          final selectedParty = _selectedPartyId == null
+              ? null
+              : allParties.firstWhere(
+                  (p) => p['id'] == _selectedPartyId,
+                  orElse: () => {},
+                );
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -51,7 +64,60 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (selectedCustomer != null)
+                  // ✅ اختيار النوع (عميل/مورد)
+                  Card(
+                    elevation: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'صرف لـ:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: RadioListTile<String>(
+                                  title: const Text('عميل'),
+                                  value: 'customer',
+                                  groupValue: _partyType,
+                                  onChanged: (val) {
+                                    setState(() {
+                                      _partyType = val!;
+                                      _selectedPartyId = null;
+                                    });
+                                  },
+                                ),
+                              ),
+                              Expanded(
+                                child: RadioListTile<String>(
+                                  title: const Text('مورد'),
+                                  value: 'supplier',
+                                  groupValue: _partyType,
+                                  onChanged: (val) {
+                                    setState(() {
+                                      _partyType = val!;
+                                      _selectedPartyId = null;
+                                    });
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ✅ بيانات الطرف المختار
+                  if (selectedParty != null && selectedParty.isNotEmpty)
                     Card(
                       color: Colors.red[50],
                       child: Padding(
@@ -60,7 +126,7 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              selectedCustomer.name,
+                              selectedParty['name'] as String,
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -68,22 +134,24 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'الرصيد: ${(-selectedCustomer.balance).toStringAsFixed(2)} ج',
+                              'الرصيد: ${(selectedParty['balance'] as double).abs() < 0.01 ? '0.00' : (selectedParty['balance'] as double).toStringAsFixed(2)} ج',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
-                                color: (-selectedCustomer.balance) > 0
-                                    ? Colors.red
-                                    : Colors.green,
+                                color: (selectedParty['balance'] as double).abs() < 0.01
+                                    ? Colors.grey
+                                    : ((selectedParty['balance'] as double) > 0
+                                        ? Colors.red
+                                        : Colors.green),
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              (-selectedCustomer.balance) > 0
-                                  ? '(العميل عليه ${(-selectedCustomer.balance).toStringAsFixed(2)} ج)'
-                                  : (-selectedCustomer.balance) < 0
-                                      ? '(أنت مديون للعميل بـ ${(selectedCustomer.balance).toStringAsFixed(2)} ج)'
-                                      : '(الحساب صفر)',
+                              (selectedParty['balance'] as double).abs() < 0.01
+                                  ? '(الحساب صفر)'
+                                  : ((selectedParty['balance'] as double) > 0
+                                      ? '(${_partyType == 'customer' ? 'العميل' : 'المورد'} عليه ${(selectedParty['balance'] as double).toStringAsFixed(2)} ج)'
+                                      : '(أنت مديون له بـ ${((selectedParty['balance'] as double) * -1).toStringAsFixed(2)} ج)'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey[700],
@@ -94,6 +162,8 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                       ),
                     ),
                   const SizedBox(height: 16),
+
+                  // ✅ التاريخ
                   Row(
                     children: [
                       Expanded(
@@ -106,28 +176,33 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
+
+                  // ✅ اختيار الطرف
                   DropdownButtonFormField<String>(
-                    value: _selectedCustomerId,
-                    decoration: const InputDecoration(
-                      labelText: 'اختر العميل',
-                      border: OutlineInputBorder(),
+                    value: _selectedPartyId,
+                    decoration: InputDecoration(
+                      labelText: _partyType == 'customer' ? 'اختر العميل' : 'اختر المورد',
+                      border: const OutlineInputBorder(),
                     ),
                     items: [
                       const DropdownMenuItem(
                         value: null,
-                        child: Text('-- بدون عميل --'),
+                        child: Text('-- اختر --'),
                       ),
-                      ...allCustomers.map((c) => DropdownMenuItem(
-                            value: c.id,
+                      ...allParties.map((p) => DropdownMenuItem(
+                            value: p['id'] as String,
                             child: Text(
-                                '${c.name} (${(-c.balance).toStringAsFixed(2)})'),
+                              '${p['name']} (${(p['balance'] as double).abs() < 0.01 ? '0.00' : (p['balance'] as double).toStringAsFixed(2)})',
+                            ),
                           )),
                     ],
                     onChanged: (v) {
-                      setState(() => _selectedCustomerId = v);
+                      setState(() => _selectedPartyId = v);
                     },
                   ),
                   const SizedBox(height: 16),
+
+                  // ✅ المبلغ المدفوع
                   TextFormField(
                     controller: _amountCtrl,
                     keyboardType: TextInputType.number,
@@ -143,6 +218,8 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
+
+                  // ✅ ملاحظة
                   TextFormField(
                     controller: _noteCtrl,
                     decoration: const InputDecoration(
@@ -152,6 +229,8 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                     maxLines: 2,
                   ),
                   const SizedBox(height: 24),
+
+                  // ✅ زر الحفظ
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -166,8 +245,7 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
                               width: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                               ),
                             )
                           : const Text('حفظ سند الصرف'),
@@ -196,9 +274,9 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedCustomerId == null) {
+    if (_selectedPartyId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اختر عميلاً')),
+        SnackBar(content: Text(_partyType == 'customer' ? 'اختر عميلاً' : 'اختر مورداً')),
       );
       return;
     }
@@ -207,19 +285,15 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
 
     try {
       final amount = double.parse(_amountCtrl.text);
-      final customersProvider = context.read<CustomersProvider>();
       final paymentsProvider = context.read<PaymentsProvider>();
 
-      final selectedCustomer = customersProvider.customers
-          .firstWhere((c) => c.id == _selectedCustomerId);
-
-      // ✅ 1. حفظ سند الصرف في PaymentsProvider
+      // ✅ حفظ سند الصرف
       final result = await paymentsProvider.addPayment(
         date: _date,
         method: 'cash',
         amount: amount,
-        partyType: 'customer',
-        partyId: _selectedCustomerId,
+        partyType: _partyType,
+        partyId: _selectedPartyId,
         note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
         paymentType: 'payment',
       );
@@ -233,21 +307,25 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
         return;
       }
 
-      // ✅ 2. تحديث رصيد العميل (الرصيد بينقص لما تدفع للعميل)
-      final newBalance = selectedCustomer.balance - amount;
-      await customersProvider.updateCustomerBalance(
-        _selectedCustomerId!,
-        newBalance,
-      );
+      // ✅ تحديث الرصيد
+      if (_partyType == 'customer') {
+        final customersProvider = context.read<CustomersProvider>();
+        final customer = customersProvider.customers.firstWhere((c) => c.id == _selectedPartyId);
+        final newBalance = customer.balance - amount; // الصرف ينقص الرصيد
+        await customersProvider.updateCustomerBalance(_selectedPartyId!, newBalance);
+      } else {
+        final suppliersProvider = context.read<SuppliersProvider>();
+        final supplier = suppliersProvider.suppliers.firstWhere((s) => s.id == _selectedPartyId);
+        final newBalance = supplier.balance + amount; // الصرف يزيد الدين
+        supplier.balance = newBalance;
+        await suppliersProvider.updateSupplier(supplier);
+      }
 
       if (!mounted) return;
 
-      // ✅ 3. رسالة النجاح
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            '✓ تم صرف ${amount.toStringAsFixed(2)} ج لـ ${selectedCustomer.name}',
-          ),
+          content: Text('✓ تم صرف ${amount.toStringAsFixed(2)} ج بنجاح'),
           duration: const Duration(seconds: 2),
           backgroundColor: Colors.green,
         ),
@@ -257,7 +335,7 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
         if (mounted) {
           _amountCtrl.clear();
           _noteCtrl.clear();
-          setState(() => _selectedCustomerId = null);
+          setState(() => _selectedPartyId = null);
         }
       });
     } catch (e) {

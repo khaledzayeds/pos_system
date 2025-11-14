@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/suppliers_provider.dart';
 import '../providers/invoices_provider.dart';
+import '../providers/payments_provider.dart';
 import '../models/supplier.dart';
+import '../models/payment.dart';
 
 class SupplierAccountStatementScreen extends StatefulWidget {
   const SupplierAccountStatementScreen({Key? key}) : super(key: key);
@@ -49,6 +51,7 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
   Widget build(BuildContext context) {
     final suppliersProvider = context.watch<SuppliersProvider>();
     final invoicesProvider = context.watch<InvoicesProvider>();
+    final paymentsProvider = context.watch<PaymentsProvider>();
 
     final supplier = _selectedSupplierId != null
         ? suppliersProvider.getSupplierById(_selectedSupplierId!)
@@ -61,7 +64,6 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
       ),
       body: Column(
         children: [
-          // اختيار المورد
           Container(
             color: Colors.grey[100],
             padding: const EdgeInsets.all(16),
@@ -76,7 +78,7 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
                     fillColor: Colors.white,
                     labelStyle: TextStyle(color: Colors.indigo[700]),
                   ),
-                  initialValue: _selectedSupplierId,
+                  value: _selectedSupplierId,
                   items: [
                     const DropdownMenuItem(value: null, child: Text('اختر مورد...')),
                     ...suppliersProvider.suppliers.map((s) {
@@ -107,7 +109,6 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
             ),
           ),
 
-          // معلومات المورد
           if (supplier != null) ...[
             Container(
               padding: const EdgeInsets.all(16),
@@ -170,7 +171,6 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
             const Divider(height: 1),
           ],
 
-          // قائمة الفواتير
           Expanded(
             child: supplier == null
                 ? const Center(
@@ -179,18 +179,22 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
                       style: TextStyle(fontSize: 16, color: Colors.grey),
                     ),
                   )
-                : _buildStatementList(supplier, invoicesProvider),
+                : _buildStatementList(supplier, invoicesProvider, paymentsProvider),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatementList(Supplier supplier, InvoicesProvider invoicesProvider) {
-    // فلترة فواتير الشراء للمورد في الفترة المحددة
-    var supplierInvoices = invoicesProvider.invoices.where((inv) {
+  Widget _buildStatementList(
+    Supplier supplier,
+    InvoicesProvider invoicesProvider,
+    PaymentsProvider paymentsProvider,
+  ) {
+    // ✅ جلب الفواتير
+    final invoices = invoicesProvider.invoices.where((inv) {
       if (inv.customerId != supplier.id) return false;
-      if (!inv.type.startsWith('شراء')) return false; // فقط فواتير الشراء
+      if (!inv.type.startsWith('شراء')) return false;
 
       if (_selectedDateRange != null) {
         if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
@@ -201,34 +205,50 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
       return true;
     }).toList();
 
-    // ترتيب حسب التاريخ (الأقدم أولاً)
-    supplierInvoices.sort((a, b) => a.date.compareTo(b.date));
+    // ✅ جلب سندات القبض والصرف
+    final payments = paymentsProvider.payments.where((pay) {
+      if (pay.partyId != supplier.id) return false;
+      if (pay.partyType != 'supplier') return false;
+      
+      if (pay.type != 'receipt' && pay.type != 'payment') return false;
 
-    // حسابات
-    double totalPurchased = 0;
-    double totalReturned = 0;
-
-    for (var inv in supplierInvoices) {
-      if (inv.type == 'شراء-مرتجع') {
-        totalReturned += inv.total;
-      } else {
-        totalPurchased += inv.total;
+      if (_selectedDateRange != null) {
+        if (!pay.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !pay.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
       }
-    }
+      return true;
+    }).toList();
 
-    if (supplierInvoices.isEmpty) {
+    // ✅ دمج الفواتير والمدفوعات
+    final transactions = <Map<String, dynamic>>[
+      ...invoices.map((inv) => {
+        'type': 'invoice',
+        'date': inv.date,
+        'invoiceNo': inv.invoiceNo,
+        'invoiceType': inv.type,
+        'amount': inv.total,
+      }),
+      ...payments.map((pay) => {
+        'type': pay.type, // 'receipt' أو 'payment'
+        'date': pay.date,
+        'amount': pay.amount,
+      }),
+    ]..sort((a, b) => (a['date'] as DateTime).compareTo(b['date'] as DateTime));
+
+    if (transactions.isEmpty) {
       return const Center(
         child: Text(
-          'لا توجد فواتير شراء في الفترة المحددة',
+          'لا توجد عمليات في الفترة المحددة',
           style: TextStyle(fontSize: 16, color: Colors.grey),
         ),
       );
     }
 
     return ListView.builder(
-      itemCount: supplierInvoices.length + 1,
+      itemCount: transactions.length + 1,
       itemBuilder: (ctx, i) {
-        // رأس الجدول
         if (i == 0) {
           return Container(
             color: Colors.indigo[50],
@@ -236,7 +256,7 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
             child: Row(
               children: [
                 Expanded(flex: 2, child: Text('التاريخ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
-                Expanded(flex: 2, child: Text('الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
+                Expanded(flex: 2, child: Text('البيان', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
                 Expanded(flex: 2, child: Text('النوع', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]))),
                 Expanded(flex: 2, child: Text('المبلغ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo[700]), textAlign: TextAlign.right)),
               ],
@@ -244,44 +264,59 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
           );
         }
 
-        final invoice = supplierInvoices[i - 1];
-        final date = invoice.date;
-        final isReturned = invoice.type == 'شراء-مرتجع';
-        
+        final tx = transactions[i - 1];
+        final date = tx['date'] as DateTime;
+        final isInv = tx['type'] == 'invoice';
+        final isReceipt = tx['type'] == 'receipt';
+        final isPayment = tx['type'] == 'payment';
+
+        String label = '';
+        String typeText = '';
+        Color typeColor = Colors.grey;
+
+        if (isInv) {
+          label = '#${tx['invoiceNo']}';
+          typeText = (tx['invoiceType'] as String).replaceAll('شراء-', '');
+          typeColor = typeText == 'مرتجع' ? Colors.orange : Colors.blue;
+        } else if (isReceipt) {
+          label = 'سند قبض';
+          typeText = 'قبض';
+          typeColor = Colors.green;
+        } else if (isPayment) {
+          label = 'سند صرف';
+          typeText = 'صرف';
+          typeColor = Colors.red;
+        }
+
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                Expanded(
-                  flex: 2,
-                  child: Text('${date.day}/${date.month}/${date.year}'),
-                ),
+                Expanded(flex: 2, child: Text('${date.day}/${date.month}/${date.year}')),
                 Expanded(
                   flex: 2,
                   child: Text(
-                    '#${invoice.invoiceNo}',
+                    label,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
                 Expanded(
                   flex: 2,
                   child: Text(
-                    invoice.type.replaceAll('شراء-', ''),
-                    style: TextStyle(
-                      color: isReturned ? Colors.orange : Colors.blue,
-                    ),
+                    typeText,
+                    style: TextStyle(color: typeColor),
                   ),
                 ),
                 Expanded(
                   flex: 2,
                   child: Text(
-                    '${invoice.total.toStringAsFixed(2)} ج',
+                    '${isInv ? '+' : isPayment ? '-' : '+'}${(tx['amount'] as double).toStringAsFixed(2)} ج',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: isReturned ? Colors.orange : Colors.blue,
+                      color: typeColor,
                     ),
                   ),
                 ),

@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/customers_provider.dart';
-import '../providers/invoices_provider.dart';
-import '../models/customer.dart';
-import '../models/invoice.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import '../../providers/customers_provider.dart';
+import '../../providers/invoices_provider.dart';
+import '../../providers/payments_provider.dart';
+import '../../providers/products_provider.dart';
+import '../../models/customer.dart';
+import '../../models/invoice.dart';
+import '../../models/payment.dart';
 import 'add_customer_screen.dart';
 import 'add_sale_screen.dart';
 import 'return_invoice_screen.dart';
-
-
-
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({Key? key}) : super(key: key);
@@ -53,25 +57,28 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: ElevatedButton.icon(
               onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const AddSaleScreen()),
                 );
               },
-              icon: Icon(Icons.point_of_sale, color: Colors.green[700]),
-              label: Text(
+              icon: const Icon(Icons.point_of_sale, color: Colors.white),
+              label: const Text(
                 'إضافة فاتورة بيع جديدة',
                 style: TextStyle(
-                  color: Colors.green[700],
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
-                  fontSize: 16
+                  fontSize: 16,
                 ),
               ),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: Colors.green[700]!),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green[700],
                 padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
           ),
@@ -80,9 +87,9 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildInvoicesTab('نقدي'),
-              _buildInvoicesTab('آجل'),
-              _buildInvoicesTab('مرتجع'),
+              _buildSalesTab('نقدي'),
+              _buildSalesTab('آجل'),
+              _buildSalesTab('مرتجع'),
               _buildCustomersTab(),
             ],
           ),
@@ -91,127 +98,88 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildInvoicesTab(String status) {
+  Widget _buildSalesTab(String status) {
     final invoicesProvider = context.watch<InvoicesProvider>();
     
-    // فلترة الفواتير حسب النوع
     final filteredInvoices = invoicesProvider.invoices
-        .where((inv) => inv.type == status)
-        .toList();
+        .where((inv) => inv.type == status && !inv.type.startsWith('شراء'))
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
     
     if (filteredInvoices.isEmpty) {
-      return const Center(
-        child: Text(
-          'لا يوجد فواتير بعد',
-          style: TextStyle(fontSize: 18, color: Colors.grey)
-        )
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.receipt_long, size: 80, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            Text(
+              'لا يوجد فواتير بيع $status بعد',
+              style: const TextStyle(fontSize: 18, color: Colors.grey),
+            ),
+          ],
+        ),
       );
     }
     
     return ListView.builder(
+      padding: const EdgeInsets.all(8),
       itemCount: filteredInvoices.length,
       itemBuilder: (ctx, i) {
         final invoice = filteredInvoices[i];
         return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           elevation: 2,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: InkWell(
-            onTap: () => _showInvoiceOptions(invoice),
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  // === رقم الفاتورة (أيقونة) ===
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: Colors.green[100],
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '#${invoice.invoiceNo}',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green[700],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          invoice.type,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.green[700],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  
-                  // === معلومات الفاتورة ===
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          invoice.customerName ?? 'عميل غير معروف',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'التاريخ: ${invoice.date.day}/${invoice.date.month}/${invoice.date.year}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  
-                  // === الإجمالي ===
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${invoice.total.toStringAsFixed(2)} ج',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green[700],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.green[50],
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.green[200]!),
-                        ),
-                        child: Text(
-                          'عرض',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.green[700],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: CircleAvatar(
+              backgroundColor: Colors.green[700],
+              radius: 28,
+              child: Text(
+                '${invoice.invoiceNo}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
+            title: Text(
+              invoice.customerName ?? 'عميل غير معروف',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'تاريخ: ${invoice.date.day}/${invoice.date.month}/${invoice.date.year}\n'
+                'إجمالي: ${invoice.total.toStringAsFixed(2)} ج',
+                style: TextStyle(color: Colors.grey[600]),
+              ),
+            ),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.green[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green[700]!),
+              ),
+              child: Text(
+                invoice.type,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.green[700],
+                ),
+              ),
+            ),
+            isThreeLine: true,
+            onTap: () => _showSaleOptions(invoice),
           ),
         );
       },
@@ -225,60 +193,110 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: OutlinedButton.icon(
+          child: ElevatedButton.icon(
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const AddCustomerScreen()),
               );
             },
-            icon: Icon(Icons.person_add, color: Colors.green[700]),
-            label: Text(
+            icon: const Icon(Icons.person_add, color: Colors.white),
+            label: const Text(
               'إضافة عميل جديد',
-              style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: Colors.green[700]!),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green[700],
               padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ),
         ),
         Expanded(
           child: provider.customers.isEmpty
-              ? const Center(
-                  child: Text('لا يوجد عملاء بعد', style: TextStyle(fontSize: 18, color: Colors.grey)),
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.people, size: 80, color: Colors.grey[300]),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'لا يوجد عملاء بعد',
+                        style: TextStyle(fontSize: 18, color: Colors.grey),
+                      ),
+                    ],
+                  ),
                 )
               : ListView.builder(
+                  padding: const EdgeInsets.all(8),
                   itemCount: provider.customers.length,
                   itemBuilder: (context, i) {
                     final customer = provider.customers[i];
-                    // ✅ عكس إشارة الرصيد للعرض
-                    final displayBalance = -customer.balance;
+                    final balance = -customer.balance;
+                    final balanceAbs = balance.abs();
                     
                     return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         leading: CircleAvatar(
-                          backgroundColor: displayBalance > 0 ? Colors.red : Colors.green,
+                          backgroundColor: balanceAbs < 0.01
+                              ? Colors.grey
+                              : (balance > 0 ? Colors.red : Colors.green),
+                          radius: 28,
                           child: Text(
                             customer.name[0].toUpperCase(),
-                            style: const TextStyle(color: Colors.white),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                        title: Text(customer.name),
-                        subtitle: Text('الهاتف: ${customer.phone ?? "لا يوجد"}'),
+                        title: Text(
+                          customer.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'الهاتف: ${customer.phone ?? "لا يوجد"}',
+                            style: TextStyle(color: Colors.grey[600]),
+                          ),
+                        ),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              '${displayBalance.abs().toStringAsFixed(2)} ج',
+                              balanceAbs < 0.01
+                                  ? '0.00 ج'
+                                  : '${balance.toStringAsFixed(2)} ج',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: displayBalance > 0 ? Colors.red : Colors.green,
+                                fontSize: 16,
+                                color: balanceAbs < 0.01
+                                    ? Colors.grey
+                                    : (balance > 0 ? Colors.red : Colors.green),
                               ),
                             ),
+                            const SizedBox(height: 4),
                             Text(
-                              displayBalance > 0 ? 'عليه' : 'له',
+                              balanceAbs < 0.01
+                                  ? 'متصفر'
+                                  : (balance > 0 ? 'عليه' : 'له'),
                               style: const TextStyle(fontSize: 12),
                             ),
                           ],
@@ -293,9 +311,7 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
     );
   }
 
-  void _showInvoiceOptions(Invoice invoice) {
-    final invoicesProvider = context.read<InvoicesProvider>();
-    
+  void _showSaleOptions(Invoice invoice) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -306,15 +322,24 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
           'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
         ),
         actions: [
-          TextButton(
+          TextButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
-              _showInvoiceDetails(invoice, invoicesProvider);
+              _showSaleDetails(invoice);
             },
-            child: const Text('عرض التفاصيل'),
+            icon: const Icon(Icons.visibility),
+            label: const Text('عرض التفاصيل'),
+          ),
+          TextButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _printInvoice(invoice);
+            },
+            icon: const Icon(Icons.print),
+            label: const Text('طباعة'),
           ),
           if (invoice.type != 'مرتجع')
-            TextButton(
+            TextButton.icon(
               onPressed: () {
                 Navigator.pop(ctx);
                 Navigator.push(
@@ -324,16 +349,16 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
                   ),
                 );
               },
-              child: const Text('مرتجع', style: TextStyle(color: Colors.orange)),
+              icon: const Icon(Icons.assignment_return, color: Colors.orange),
+              label: const Text('عمل مرتجع', style: TextStyle(color: Colors.orange)),
             ),
-          TextButton(
+          TextButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('قيد التطوير: طباعة')),
-              );
+              _confirmDelete(invoice);
             },
-            child: const Text('طباعة'),
+            icon: const Icon(Icons.delete, color: Colors.red),
+            label: const Text('حذف', style: TextStyle(color: Colors.red)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -344,37 +369,42 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
     );
   }
 
-  void _showInvoiceDetails(Invoice invoice, InvoicesProvider provider) {
-    final items = provider.getInvoiceItems(invoice.id);
+  void _showSaleDetails(Invoice invoice) {
+    final invoicesProvider = context.read<InvoicesProvider>();
+    final items = invoicesProvider.getInvoiceItems(invoice.id);
     
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('فاتورة رقم ${invoice.invoiceNo}'),
+        title: Text('فاتورة بيع رقم ${invoice.invoiceNo}'),
         content: SizedBox(
           width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('العميل: ${invoice.customerName}'),
-              Text('التاريخ: ${invoice.date.year}-${invoice.date.month}-${invoice.date.day}'),
-              Text('النوع: ${invoice.type}'),
-              const Divider(),
-              const Text('البنود:', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ...items.map((item) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  '${item.productName} - الكمية: ${item.quantity} × ${item.price.toStringAsFixed(2)} = ${item.amount.toStringAsFixed(2)} ج',
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('العميل: ${invoice.customerName}'),
+                Text('التاريخ: ${invoice.date.day}/${invoice.date.month}/${invoice.date.year}'),
+                Text('النوع: ${invoice.type}'),
+                if (invoice.notes != null && invoice.notes!.isNotEmpty) 
+                  Text('ملاحظات: ${invoice.notes}'),
+                const Divider(),
+                const Text('البنود:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                ...items.map((item) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    '${item.productName} - الكمية: ${item.quantity} × ${item.price.toStringAsFixed(2)} = ${item.amount.toStringAsFixed(2)} ج',
+                  ),
+                )),
+                const Divider(),
+                Text(
+                  'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
-              )),
-              const Divider(),
-              Text(
-                'الإجمالي: ${invoice.total.toStringAsFixed(2)} ج',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -387,6 +417,320 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
     );
   }
 
+  Future<void> _printInvoice(Invoice invoice) async {
+    final invoicesProvider = context.read<InvoicesProvider>();
+    final items = invoicesProvider.getInvoiceItems(invoice.id);
+
+    final arabicFont = await PdfGoogleFonts.cairoRegular();
+    final arabicFontBold = await PdfGoogleFonts.cairoBold();
+
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        textDirection: pw.TextDirection.rtl,
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Center(
+                child: pw.Column(
+                  children: [
+                    pw.Text(
+                      'فاتورة بيع',
+                      style: pw.TextStyle(
+                        fontSize: 28,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.green700,
+                        font: arabicFontBold,
+                      ),
+                      textDirection: pw.TextDirection.rtl,
+                    ),
+                    pw.SizedBox(height: 5),
+                    pw.Container(
+                      width: 100,
+                      height: 3,
+                      color: PdfColors.green700,
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 25),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.green700, width: 2),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text(
+                          'رقم الفاتورة: ${invoice.invoiceNo}',
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            fontWeight: pw.FontWeight.bold,
+                            font: arabicFontBold,
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                        ),
+                        pw.Text(
+                          'التاريخ: ${DateFormat('yyyy-MM-dd').format(invoice.date)}',
+                          style: pw.TextStyle(fontSize: 12, font: arabicFont),
+                          textDirection: pw.TextDirection.rtl,
+                        ),
+                      ],
+                    ),
+                    pw.SizedBox(height: 8),
+                    pw.Text(
+                      'العميل: ${invoice.customerName}',
+                      style: pw.TextStyle(fontSize: 13, font: arabicFont),
+                      textDirection: pw.TextDirection.rtl,
+                    ),
+                    pw.Text(
+                      'النوع: ${invoice.type}',
+                      style: pw.TextStyle(fontSize: 13, font: arabicFont),
+                      textDirection: pw.TextDirection.rtl,
+                    ),
+                    if (invoice.notes != null && invoice.notes!.isNotEmpty)
+                      pw.Text(
+                        'ملاحظات: ${invoice.notes}',
+                        style: pw.TextStyle(fontSize: 11, font: arabicFont),
+                        textDirection: pw.TextDirection.rtl,
+                      ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 25),
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey400, width: 1),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(3),
+                  1: const pw.FlexColumnWidth(1),
+                  2: const pw.FlexColumnWidth(1.5),
+                  3: const pw.FlexColumnWidth(1.5),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.green100),
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'المنتج',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
+                            font: arabicFontBold,
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'الكمية',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
+                            font: arabicFontBold,
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'السعر',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
+                            font: arabicFontBold,
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'الإجمالي',
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 12,
+                            font: arabicFontBold,
+                          ),
+                          textDirection: pw.TextDirection.rtl,
+                          textAlign: pw.TextAlign.right,
+                        ),
+                      ),
+                    ],
+                  ),
+                  ...items.map((item) => pw.TableRow(
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          item.productName ?? 'منتج غير معروف',
+                          style: pw.TextStyle(fontSize: 11, font: arabicFont),
+                          textDirection: pw.TextDirection.rtl,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          '${item.quantity}',
+                          style: pw.TextStyle(fontSize: 11, font: arabicFont),
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          '${item.price.toStringAsFixed(2)} ج',
+                          style: pw.TextStyle(fontSize: 11, font: arabicFont),
+                          textAlign: pw.TextAlign.center,
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          '${item.amount.toStringAsFixed(2)} ج',
+                          style: pw.TextStyle(fontSize: 11, font: arabicFont),
+                          textAlign: pw.TextAlign.right,
+                        ),
+                      ),
+                    ],
+                  )),
+                ],
+              ),
+              pw.SizedBox(height: 25),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.green50,
+                  border: pw.Border.all(color: PdfColors.green700, width: 2),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'الإجمالي:',
+                      style: pw.TextStyle(
+                        fontSize: 18,
+                        fontWeight: pw.FontWeight.bold,
+                        font: arabicFontBold,
+                      ),
+                      textDirection: pw.TextDirection.rtl,
+                    ),
+                    pw.Text(
+                      '${invoice.total.toStringAsFixed(2)} ج',
+                      style: pw.TextStyle(
+                        fontSize: 20,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.green700,
+                        font: arabicFontBold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.Spacer(),
+              pw.Divider(),
+              pw.Center(
+                child: pw.Text(
+                  'شكراً لتعاملكم معنا',
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    color: PdfColors.grey700,
+                    font: arabicFont,
+                  ),
+                  textDirection: pw.TextDirection.rtl,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+    );
+  }
+
+  void _confirmDelete(Invoice invoice) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الحذف'),
+        content: Text(
+          'هل تريد حذف الفاتورة رقم ${invoice.invoiceNo}؟\n'
+          'سيتم إرجاع المنتجات للمخزون وتعديل رصيد العميل.\n\n'
+          '⚠️ هذا الإجراء لا يمكن التراجع عنه!',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _deleteInvoice(invoice);
+            },
+            child: const Text('نعم، احذف', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteInvoice(Invoice invoice) async {
+    final invoicesProvider = context.read<InvoicesProvider>();
+    final customersProvider = context.read<CustomersProvider>();
+    final productsProvider = context.read<ProductsProvider>();
+
+    final items = invoicesProvider.getInvoiceItems(invoice.id);
+
+    for (var item in items) {
+      final product = productsProvider.getProductById(item.productId);
+      if (product != null) {
+        final newQty = invoice.type == 'مرتجع'
+            ? product.quantity - item.quantity
+            : product.quantity + item.quantity;
+        await productsProvider.updateQuantity(product.id, newQty);
+      }
+    }
+
+    final customer = customersProvider.getCustomerById(invoice.customerId);
+    if (customer != null) {
+      if (invoice.type == 'آجل') {
+        customer.balance += invoice.total;
+      } else if (invoice.type == 'مرتجع') {
+        customer.balance -= invoice.total;
+      }
+      await customersProvider.updateCustomer(customer);
+    }
+
+    await invoicesProvider.deleteInvoice(invoice.id);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✓ تم حذف الفاتورة بنجاح'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
   void _showCustomerOptions(Customer customer) {
     showDialog(
       context: context,
@@ -394,6 +738,13 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
         title: const Text('خيارات العميل'),
         content: Text('العميل: ${customer.name}'),
         actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showCustomerStatement(customer);
+            },
+            child: const Text('كشف الحساب'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -422,6 +773,85 @@ class _SalesScreenState extends State<SalesScreen> with SingleTickerProviderStat
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCustomerStatement(Customer customer) {
+    final invoicesProvider = context.read<InvoicesProvider>();
+    final paymentsProvider = context.read<PaymentsProvider>();
+
+    final customerInvoices = invoicesProvider.invoices
+        .where((inv) => inv.customerId == customer.id && !inv.type.startsWith('شراء'))
+        .toList();
+
+    final customerPayments = paymentsProvider.payments
+        .where((pay) =>
+            pay.partyId == customer.id &&
+            pay.partyType == 'customer')
+        .toList();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('كشف حساب: ${customer.name}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.green[50],
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'الرصيد:',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      Text(
+                        '${(-customer.balance).toStringAsFixed(2)} ج',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color: (-customer.balance) > 0 ? Colors.red : Colors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                const Text('الفواتير:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                ...customerInvoices.map((inv) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text('فاتورة #${inv.invoiceNo} - ${inv.total.toStringAsFixed(2)} ج (${inv.type})'),
+                )),
+                const SizedBox(height: 12),
+                const Text('المدفوعات:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                ...customerPayments.map((pay) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '${pay.type == 'receipt' ? 'قبض' : 'صرف'}: ${pay.amount.toStringAsFixed(2)} ج',
+                  ),
+                )),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
           ),
         ],
       ),

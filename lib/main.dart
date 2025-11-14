@@ -89,7 +89,7 @@ class ProstoApp extends StatelessWidget {
 
       ],
       child: MaterialApp(
-        title: 'zokaa sales point',
+        title: 'Zokaa POS',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: Colors.green.shade700,

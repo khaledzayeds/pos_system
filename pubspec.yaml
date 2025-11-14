@@ -1,4 +1,4 @@
-name: prosto_pos
+name: zokaa_pos
 description: "نظام نقاط البيع احترافي"
 publish_to: 'none'
 
@@ -17,6 +17,9 @@ dependencies:
   uuid: ^4.0.0
   
   excel: ^4.0.3
+  file_picker: ^8.0.0
+  permission_handler: ^11.3.0
+  share_plus: ^7.2.1
   pdf: ^3.10.0
   printing: ^5.11.0
   path_provider: ^2.1.0

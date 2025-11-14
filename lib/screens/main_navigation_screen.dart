@@ -1,13 +1,13 @@
 // lib/screens/main_navigation_screen.dart
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
-import 'add_product_screen.dart';
+import 'products/add_product_screen.dart';
 import 'add_purchase_screen.dart';
 import 'add_sale_screen.dart';
 import 'finance/finance_screen.dart';
 import 'sales_screen.dart';
 import 'purchases_screen.dart';
-import 'products_screen.dart';
+import 'products/products_screen.dart';
 import 'reports/reports_screen.dart';
 import 'settings_screen.dart';
 import 'finance/add_receipt_screen.dart';

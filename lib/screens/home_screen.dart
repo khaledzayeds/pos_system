@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/payment.dart';
 import '../providers/products_provider.dart';
 import '../providers/payments_provider.dart';
-import 'add_product_screen.dart';
+import 'products/add_product_screen.dart';
 import 'add_purchase_screen.dart';
 import 'add_sale_screen.dart';
 import 'finance/add_receipt_screen.dart';

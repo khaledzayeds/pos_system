@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/products_provider.dart';
-import '../models/product.dart';
+import '../../providers/products_provider.dart';
+import '../../models/product.dart';
 
 class AddProductScreen extends StatefulWidget {
   final Product? product;

@@ -4,7 +4,10 @@ import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../providers/products_provider.dart';
 import '../providers/suppliers_provider.dart';
 import '../providers/invoices_provider.dart';
+import '../providers/payments_provider.dart';
 import '../models/product.dart';
+import '../models/supplier.dart';
+import '../models/payment.dart';
 
 class AddPurchaseScreen extends StatefulWidget {
   const AddPurchaseScreen({Key? key}) : super(key: key);
@@ -87,7 +90,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           'quantity': qty,
           'price': price,
           'amount': qty * price,
-          'costPrice': price, // في الشراء، السعر هو التكلفة
+          'costPrice': price,
         });
       }
     }
@@ -179,10 +182,43 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   Widget build(BuildContext context) {
     final productsProvider = context.watch<ProductsProvider>();
     final suppliersProvider = context.watch<SuppliersProvider>();
+    final invoicesProvider = context.watch<InvoicesProvider>();
+    final paymentsProvider = context.watch<PaymentsProvider>();
+    
     final selectedSupplier = selectedSupplierId != null
         ? suppliersProvider.getSupplierById(selectedSupplierId!)
         : null;
 
+    // ✅ جلب حركات المورد (فواتير + مدفوعات)
+    List<Map<String, dynamic>> supplierTransactions = [];
+    if (selectedSupplierId != null) {
+      final supplierInvoices = invoicesProvider.invoices
+          .where((inv) => inv.customerId == selectedSupplierId && inv.type.startsWith('شراء'))
+          .map((inv) => {
+                'type': 'invoice',
+                'date': inv.date,
+                'amount': inv.total,
+                'invoiceType': inv.type,
+                'invoiceNo': inv.invoiceNo,
+              })
+          .toList();
+
+      // ✅ المدفوعات (القبض والصرف)
+      final supplierPayments = paymentsProvider.payments
+          .where((pay) =>
+              pay.partyId == selectedSupplierId && 
+              pay.partyType == Payment.partySupplier &&
+              (pay.type == Payment.typeReceipt || pay.type == Payment.typePayment))
+          .map((pay) => {
+                'type': pay.type,
+                'date': pay.date,
+                'amount': pay.amount,
+              })
+          .toList();
+
+      supplierTransactions = [...supplierInvoices, ...supplierPayments]
+        ..sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('فاتورة شراء جديدة'),
@@ -207,224 +243,458 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: DropdownButtonFormField<String>(
-                            decoration: const InputDecoration(
-                              labelText: 'المورد',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            initialValue: selectedSupplierId,
-                            items: suppliersProvider.suppliers.map((s) {
-                              return DropdownMenuItem(
-                                value: s.id,
-                                child: Text(s.name),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              setState(() => selectedSupplierId = val);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        if (selectedSupplier != null)
-                          Text(
-                            'الرصيد: ${selectedSupplier.balance.toStringAsFixed(2)} ج',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: selectedSupplier.balance >= 0
-                                  ? Colors.blue
-                                  : Colors.red,
-                            ),
-                          ),
-                        const Spacer(),
-                        const Text('نوع الفاتورة:'),
-                        const SizedBox(width: 8),
-                        DropdownButton<String>(
-                          value: invoiceType,
-                          items: invoiceTypes
-                              .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                              .toList(),
-                          onChanged: (v) => setState(() => invoiceType = v!),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+      body: Row(
+        children: [
+          // ✅ Panel الشمال: سجل العمليات
+          Container(
+            width: 280,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Colors.blue[50]!, Colors.blue[100]!],
               ),
+              border: Border(right: BorderSide(color: Colors.blue[200]!, width: 2)),
             ),
-            
-            const SizedBox(height: 16),
-            
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SingleChildScrollView(
-                  child: DataTable(
-                    border: TableBorder.all(color: Colors.grey[300]!),
-                    columnSpacing: 12,
-                    headingRowColor: WidgetStateProperty.all(Colors.grey[200]),
-                    columns: const [
-                      DataColumn(label: Text('#')),
-                      DataColumn(label: Text('المنتج')),
-                      DataColumn(label: Text('الوصف')),
-                      DataColumn(label: Text('الكمية')),
-                      DataColumn(label: Text('السعر')),
-                      DataColumn(label: Text('الإجمالي')),
-                    ],
-                    rows: List.generate(lineItems.length, (index) {
-                      final item = lineItems[index];
-                      double qty = double.tryParse(item['qtyController'].text) ?? 0;
-                      double price = double.tryParse(item['priceController'].text) ?? 0;
-                      double amount = qty * price;
-                      
-                      return DataRow(
-                        cells: [
-                          DataCell(Text('${index + 1}')),
-                          DataCell(
-                            SizedBox(
-                              width: 200,
-                              child: TypeAheadFormField<Product>(
-                                textFieldConfiguration: TextFieldConfiguration(
-                                  controller: item['productController'],
-                                  decoration: const InputDecoration(
-                                    hintText: 'اكتب اسم المنتج...',
-                                    border: InputBorder.none,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.blue[700],
+                    borderRadius: const BorderRadius.only(
+                      bottomRight: Radius.circular(20),
+                    ),
+                  ),
+                  child: const Text(
+                    'سجل العمليات',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (selectedSupplierId == null)
+                  const Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.business, size: 60, color: Colors.grey),
+                          SizedBox(height: 12),
+                          Text(
+                            'اختر مورد أولاً',
+                            style: TextStyle(color: Colors.grey, fontSize: 16),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (supplierTransactions.isEmpty)
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'لا توجد عمليات سابقة',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: supplierTransactions.length,
+                      itemBuilder: (context, index) {
+                        final transaction = supplierTransactions[index];
+                        final isInvoice = transaction['type'] == 'invoice';
+                        final isReceipt = transaction['type'] == 'receipt';
+                        final isPayment = transaction['type'] == 'payment';
+                        final date = transaction['date'] as DateTime;
+                        final amount = transaction['amount'] as double;
+
+                        IconData icon;
+                        Color bgColor;
+                        Color iconColor;
+                        String label;
+                        Color amountColor;
+                        String prefix;
+
+                        if (isInvoice) {
+                          icon = Icons.receipt;
+                          bgColor = Colors.orange[100]!;
+                          iconColor = Colors.orange;
+                          label = 'فاتورة #${transaction['invoiceNo']}';
+                          amountColor = Colors.red;
+                          prefix = '+';
+                        } else if (isPayment) {
+                          icon = Icons.arrow_upward;
+                          bgColor = Colors.green[100]!;
+                          iconColor = Colors.green;
+                          label = 'سند صرف';
+                          amountColor = Colors.green;
+                          prefix = '-';
+                        } else { // isReceipt
+                          icon = Icons.arrow_downward;
+                          bgColor = Colors.blue[100]!;
+                          iconColor = Colors.blue;
+                          label = 'سند قبض';
+                          amountColor = Colors.blue;
+                          prefix = '+';
+                        }
+
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: bgColor,
+                                  child: Icon(icon, color: iconColor, size: 18),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        label,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${date.day}/${date.month}/${date.year}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey[600],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                suggestionsCallback: (pattern) {
-                                  if (pattern.isEmpty) return [];
-                                  return productsProvider.products
-                                      .where((p) => p.name.toLowerCase().contains(pattern.toLowerCase()))
-                                      .take(5)
-                                      .toList();
-                                },
-                                itemBuilder: (context, Product product) {
-                                  return ListTile(
-                                    title: Text(product.name),
-                                    subtitle: Text('${product.purchasePrice} ج'),
-                                  );
-                                },
-                                onSuggestionSelected: (Product product) {
-                                  _selectProduct(index, product);
-                                },
-                                noItemsFoundBuilder: (context) {
-                                  return const Padding(
-                                    padding: EdgeInsets.all(8.0),
-                                    child: Text('لا توجد نتائج'),
-                                  );
-                                },
-                                autoFlipDirection: true,
+                                Text(
+                                  '$prefix${amount.toStringAsFixed(2)} ج',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: amountColor,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // ✅ الجانب الأيمن: الفاتورة
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  // === معلومات المورد والفاتورة ===
+                  Card(
+                    elevation: 3,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<String>(
+                              decoration: InputDecoration(
+                                labelText: 'المورد',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                isDense: true,
+                                prefixIcon: const Icon(Icons.business),
+                              ),
+                              value: selectedSupplierId,
+                              items: suppliersProvider.suppliers.map((s) {
+                                return DropdownMenuItem(
+                                  value: s.id,
+                                  child: Text(s.name),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                setState(() => selectedSupplierId = val);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          if (selectedSupplier != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selectedSupplier.balance.abs() > 0.01
+                                    ? (selectedSupplier.balance > 0
+                                        ? Colors.red[50]
+                                        : Colors.green[50])
+                                    : Colors.grey[100],
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: selectedSupplier.balance.abs() > 0.01
+                                      ? (selectedSupplier.balance > 0
+                                          ? Colors.red
+                                          : Colors.green)
+                                      : Colors.grey,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'الرصيد',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    selectedSupplier.balance.abs() < 0.01
+                                        ? '0.00 ج'
+                                        : '${selectedSupplier.balance.toStringAsFixed(2)} ج',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: selectedSupplier.balance.abs() < 0.01
+                                          ? Colors.grey
+                                          : (selectedSupplier.balance > 0
+                                              ? Colors.red
+                                              : Colors.green),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(width: 16),
+                          const Text('نوع الفاتورة:'),
+                          const SizedBox(width: 8),
+                          DropdownButton<String>(
+                            value: invoiceType,
+                            items: invoiceTypes
+                                .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                                .toList(),
+                            onChanged: (v) => setState(() => invoiceType = v!),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 16),
+                  
+                  // === جدول المنتجات ===
+                  Expanded(
+                    child: Card(
+                      elevation: 3,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SingleChildScrollView(
+                            child: DataTable(
+                              border: TableBorder.all(color: Colors.grey[300]!),
+                              columnSpacing: 12,
+                              headingRowColor: WidgetStateProperty.all(Colors.blue[50]),
+                              columns: const [
+                                DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
+                                DataColumn(label: Text('المنتج', style: TextStyle(fontWeight: FontWeight.bold))),
+                                DataColumn(label: Text('الوصف', style: TextStyle(fontWeight: FontWeight.bold))),
+                                DataColumn(label: Text('الكمية', style: TextStyle(fontWeight: FontWeight.bold))),
+                                DataColumn(label: Text('السعر', style: TextStyle(fontWeight: FontWeight.bold))),
+                                DataColumn(label: Text('الإجمالي', style: TextStyle(fontWeight: FontWeight.bold))),
+                              ],
+                              rows: List.generate(lineItems.length, (index) {
+                                final item = lineItems[index];
+                                double qty = double.tryParse(item['qtyController'].text) ?? 0;
+                                double price = double.tryParse(item['priceController'].text) ?? 0;
+                                double amount = qty * price;
+                                
+                                return DataRow(
+                                  cells: [
+                                    DataCell(Text('${index + 1}')),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 200,
+                                        child: TypeAheadFormField<Product>(
+                                          textFieldConfiguration: TextFieldConfiguration(
+                                            controller: item['productController'],
+                                            decoration: const InputDecoration(
+                                              hintText: 'اكتب اسم المنتج...',
+                                              border: InputBorder.none,
+                                            ),
+                                          ),
+                                          suggestionsCallback: (pattern) {
+                                            if (pattern.isEmpty) return [];
+                                            return productsProvider.products
+                                                .where((p) => p.name.toLowerCase().contains(pattern.toLowerCase()))
+                                                .take(5)
+                                                .toList();
+                                          },
+                                          itemBuilder: (context, Product product) {
+                                            return ListTile(
+                                              title: Text(product.name),
+                                              subtitle: Text('${product.purchasePrice} ج'),
+                                            );
+                                          },
+                                          onSuggestionSelected: (Product product) {
+                                            _selectProduct(index, product);
+                                          },
+                                          noItemsFoundBuilder: (context) {
+                                            return const Padding(
+                                              padding: EdgeInsets.all(8.0),
+                                              child: Text('لا توجد نتائج'),
+                                            );
+                                          },
+                                          autoFlipDirection: true,
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 150,
+                                        child: TextField(
+                                          controller: item['descController'],
+                                          decoration: const InputDecoration(border: InputBorder.none),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 60,
+                                        child: TextField(
+                                          controller: item['qtyController'],
+                                          keyboardType: TextInputType.number,
+                                          textAlign: TextAlign.center,
+                                          decoration: const InputDecoration(border: InputBorder.none),
+                                          onChanged: (_) => setState(() {}),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 80,
+                                        child: TextField(
+                                          controller: item['priceController'],
+                                          keyboardType: TextInputType.number,
+                                          textAlign: TextAlign.center,
+                                          decoration: const InputDecoration(border: InputBorder.none),
+                                          onChanged: (_) => setState(() {}),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        amount.toStringAsFixed(2),
+                                        style: const TextStyle(fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 16),
+                  
+                  // === الإجمالي والأزرار ===
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                        decoration: BoxDecoration(
+                          color: Colors.blue[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.blue[700]!, width: 2),
+                        ),
+                        child: Text(
+                          'الإجمالي: ${total.toStringAsFixed(2)} ج',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blue[700],
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: _isSaving ? null : _savePurchase,
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.save),
+                            label: Text(_isSaving ? 'جاري الحفظ...' : 'حفظ'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.blue[700],
+                              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                           ),
-                          DataCell(
-                            SizedBox(
-                              width: 150,
-                              child: TextField(
-                                controller: item['descController'],
-                                decoration: const InputDecoration(border: InputBorder.none),
+                          const SizedBox(width: 12),
+                          OutlinedButton.icon(
+                            onPressed: _isSaving ? null : _confirmCancel,
+                            icon: const Icon(Icons.cancel),
+                            label: const Text('إلغاء'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red[600],
+                              side: BorderSide(color: Colors.red[600]!),
+                              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                            ),
-                          ),
-                          DataCell(
-                            SizedBox(
-                              width: 60,
-                              child: TextField(
-                                controller: item['qtyController'],
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: const InputDecoration(border: InputBorder.none),
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            SizedBox(
-                              width: 80,
-                              child: TextField(
-                                controller: item['priceController'],
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: const InputDecoration(border: InputBorder.none),
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Text(
-                              amount.toStringAsFixed(2),
-                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
-                      );
-                    }),
+                      ),
+                    ],
                   ),
-                ),
+                ],
               ),
             ),
-            
-            const SizedBox(height: 16),
-            
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'الإجمالي: ${total.toStringAsFixed(2)} ج',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue,
-                  ),
-                ),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _isSaving ? null : _savePurchase,
-                      icon: _isSaving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(Icons.save, color: Colors.blue[700]),
-                      label: Text(_isSaving ? 'جاري الحفظ...' : 'حفظ'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.blue[700],
-                        side: BorderSide(color: Colors.blue[700]!),
-                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: _isSaving ? null : _confirmCancel,
-                      icon: Icon(Icons.cancel, color: Colors.red[600]),
-                      label: const Text('إلغاء'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red[600],
-                        side: BorderSide(color: Colors.red[600]!),
-                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

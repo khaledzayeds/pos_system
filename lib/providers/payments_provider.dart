@@ -1,14 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
-
 import '../models/payment.dart';
 
 class PaymentsProvider with ChangeNotifier {
   final Box<Payment> _box;
   PaymentsProvider(this._box);
 
-  // رصيد افتتاحي اختياري للخزينة (يمكن تحميله من settings لاحقاً)
   double _openingCashBalance = 0.0;
   double get openingCashBalance => _openingCashBalance;
   set openingCashBalance(double v) {
@@ -16,63 +14,115 @@ class PaymentsProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // قائمة مرتبة تنازلياً بالتاريخ
+  // ✅ معالجة التحويل من JSON إلى Payment Objects
   List<Payment> get all {
-    final list = _box.values.toList();
-    list.sort((a, b) => b.date.compareTo(a.date));
-    return list;
+    try {
+      final convertedPayments = <Payment>[];
+
+      for (var value in _box.values) {
+        try {
+          if (value is Payment) {
+            convertedPayments.add(value);
+          } else if (value is Map) {
+            final map = Map<String, dynamic>.from(value as Map);
+            convertedPayments.add(_mapToPayment(map));
+          }
+        } catch (e) {
+          debugPrint('⚠️ Skip payment item: $e');
+        }
+      }
+
+      convertedPayments.sort((a, b) => b.date.compareTo(a.date));
+      return convertedPayments;
+    } catch (e) {
+      debugPrint('❌ Error loading payments: $e');
+      return [];
+    }
   }
 
-  // ✅ إضافة getter ثاني بنفس الوظيفة (للتوافق)
+  // ✅ تحويل Map إلى Payment
+  static Payment _mapToPayment(Map<String, dynamic> map) {
+    return Payment(
+      id: map['id']?.toString() ?? '',
+      date: _toDateTime(map['date']),
+      type: map['type']?.toString() ?? Payment.typeReceipt,
+      partyType: map['partyType']?.toString() ?? Payment.partyGeneral,
+      partyId: map['partyId']?.toString(),
+      method: map['method']?.toString() ?? Payment.methodCash,
+      amount: _toDouble(map['amount']),
+      note: map['note']?.toString(),
+      invoiceId: map['invoiceId']?.toString(),
+    );
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    return DateTime.now();
+  }
+
   List<Payment> get payments => all;
 
-  // إنشاء معرفات
   final _uuid = const Uuid();
   String newId() => _uuid.v4();
 
-  // إضافات مختصرة
   Future<Map<String, dynamic>> addReceipt({
-  DateTime? date,
-  required String method,
-  required double amount,
-  String partyType = Payment.partyGeneral,
-  String? partyId,
-  String? note,
-  String? invoiceId,
-}) async {
-  print('🔍 addReceipt called:');
-  print('  - partyType: $partyType');
-  print('  - partyId: $partyId');
-  print('  - amount: $amount');
-  print('  - Box length before: ${_box.length}');
-  
-  final result = await _add(
-    Payment(
-      id: newId(),
-      date: date ?? DateTime.now(),
-      type: Payment.typeReceipt,
-      partyType: partyType,
-      partyId: partyType == Payment.partyGeneral ? null : partyId,
-      method: method,
-      amount: amount,
-      note: note,
-      invoiceId: invoiceId,
-    ),
-  );
-  
-  print('  - Box length after: ${_box.length}');
-  print('  - Result: $result');
-  
-  return result;
-}
-
+    DateTime? date,
+    required String method,
+    required double amount,
+    String partyType = Payment.partyGeneral,
+    String? partyId,
+    String? note,
+    String? invoiceId,
+  }) async {
+    debugPrint('🔍 addReceipt called:');
+    debugPrint('  - partyType: $partyType');
+    debugPrint('  - partyId: $partyId');
+    debugPrint('  - amount: $amount');
+    debugPrint('  - Box length before: ${_box.length}');
+    
+    final result = await _add(
+      Payment(
+        id: newId(),
+        date: date ?? DateTime.now(),
+        type: Payment.typeReceipt,
+        partyType: partyType,
+        partyId: partyType == Payment.partyGeneral ? null : partyId,
+        method: method,
+        amount: amount,
+        note: note,
+        invoiceId: invoiceId,
+      ),
+    );
+    
+    debugPrint('  - Box length after: ${_box.length}');
+    debugPrint('  - Result: $result');
+    
+    return result;
+  }
 
   Future<Map<String, dynamic>> addPayment({
     DateTime? date,
-    required String method, // 'cash' | 'bank'
+    required String method,
     required double amount,
-    String partyType = Payment.partyGeneral, // 'customer'|'supplier'|'general'
-    String? partyId, // required if not 'general'
+    String partyType = Payment.partyGeneral,
+    String? partyId,
     String? note,
     String? invoiceId,
     required String paymentType,
@@ -109,7 +159,6 @@ class PaymentsProvider with ChangeNotifier {
     }
   }
 
-  // تحديث/حذف
   Future<Map<String, dynamic>> update(Payment p) async {
     try {
       await _box.put(p.id, p);
@@ -132,35 +181,32 @@ class PaymentsProvider with ChangeNotifier {
 
   Payment? getById(String id) => _box.get(id);
 
-  // إجماليات الخزينة (نقدي)
-  double get cashIn => _box.values
+  double get cashIn => all
       .where((p) => p.method == Payment.methodCash && p.type == Payment.typeReceipt)
       .fold(0.0, (s, p) => s + p.amount);
 
-  double get cashOut => _box.values
+  double get cashOut => all
       .where((p) => p.method == Payment.methodCash && p.type == Payment.typePayment)
       .fold(0.0, (s, p) => s + p.amount);
 
   double get cashBalance => openingCashBalance + cashIn - cashOut;
 
-  // إجماليات البنك (اختياري)
-  double get bankIn => _box.values
+  double get bankIn => all
       .where((p) => p.method == Payment.methodBank && p.type == Payment.typeReceipt)
       .fold(0.0, (s, p) => s + p.amount);
 
-  double get bankOut => _box.values
+  double get bankOut => all
       .where((p) => p.method == Payment.methodBank && p.type == Payment.typePayment)
       .fold(0.0, (s, p) => s + p.amount);
 
   double get bankBalance => bankIn - bankOut;
 
-  // فلترة مرنة
   List<Payment> filter({
     DateTime? from,
     DateTime? to,
-    String? method, // 'cash'|'bank'
-    String? type, // 'receipt'|'payment'
-    String? partyType, // 'customer'|'supplier'|'general'
+    String? method,
+    String? type,
+    String? partyType,
     String? partyId,
     String? invoiceId,
   }) {
@@ -185,7 +231,6 @@ class PaymentsProvider with ChangeNotifier {
     return list;
   }
 
-  // كشف حساب لطرف معين
   List<Payment> ledgerForParty({
     required String partyType,
     required String partyId,
@@ -200,11 +245,10 @@ class PaymentsProvider with ChangeNotifier {
     );
   }
 
-  // تجميع سريع للفترة
   Map<String, double> totalsForPeriod({
     DateTime? from,
     DateTime? to,
-    String? method, // null لكل الطرق
+    String? method,
   }) {
     final list = filter(from: from, to: to, method: method);
     final inSum = list
@@ -220,7 +264,6 @@ class PaymentsProvider with ChangeNotifier {
     };
   }
 
-  // تصدير CSV صفوف (للتقارير/الطباعة)
   List<List<String>> exportCsvRows({
     DateTime? from,
     DateTime? to,

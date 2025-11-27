@@ -1,78 +1,72 @@
 // lib/database/hive_service.dart
+
 import 'package:hive_flutter/hive_flutter.dart';
 
-// Typed box we need (payments)
-import '../models/expense.dart';
 import '../models/payment.dart';
+import '../models/expense.dart';
 
 class HiveService {
-  // أسماء الصناديق
   static const String productsBox = 'products';
   static const String customersBox = 'customers';
   static const String suppliersBox = 'suppliers';
   static const String invoicesBox = 'invoices';
   static const String invoiceItemsBox = 'invoiceitems';
-  static const String purchasesBox = 'purchases';
-  static const String purchaseItemsBox = 'purchaseitems';
   static const String settingsBox = 'settings';
-  static const String paymentsBox = 'payments'; // Typed: Payment
-  static const String expensesBox = 'expenses'; // Typed: Expense
+  static const String paymentsBox = 'payments';
+  static const String expensesBox = 'expenses';
+  static const String boxTransactionsBox = 'box';
 
-
-  // التهيئة وفتح الصناديق
   static Future<void> init() async {
     await Hive.initFlutter();
+    print('🔵 HiveService: Opening boxes...');
 
-    // افتح الصناديق غير المTyped
-    await _openBoxSafe(productsBox);
-    await _openBoxSafe(customersBox);
-    await _openBoxSafe(suppliersBox);
-    await _openBoxSafe(invoicesBox);
-    await _openBoxSafe(invoiceItemsBox);
-    await _openBoxSafe(purchasesBox);
-    await _openBoxSafe(purchaseItemsBox);
-    await _openBoxSafe(settingsBox);
-    await Hive.openBox<Expense>('expenses');
-
-
-
-    // افتح صندوق المدفوعات كTyped (يتطلب تسجيل PaymentAdapter مسبقاً)
-    await _openTypedBoxSafe<Payment>(paymentsBox);
-
-  }
-
-  // فتح صندوق ديناميكي بأمان
-  static Future<void> _openBoxSafe(String name) async {
-    if (!Hive.isBoxOpen(name)) {
-      await Hive.openBox(name);
+    // فتح الـ boxes العادية (بدون نوع محدد)
+    if (!Hive.isBoxOpen(productsBox)) {
+      await Hive.openBox(productsBox);
     }
-  }
-
-  // فتح صندوق Typed بأمان
-  static Future<void> _openTypedBoxSafe<T>(String name) async {
-    if (!Hive.isBoxOpen(name)) {
-      await Hive.openBox<T>(name);
+    if (!Hive.isBoxOpen(customersBox)) {
+      await Hive.openBox(customersBox);
     }
+    if (!Hive.isBoxOpen(suppliersBox)) {
+      await Hive.openBox(suppliersBox);
+    }
+    if (!Hive.isBoxOpen(invoicesBox)) {
+      await Hive.openBox(invoicesBox);
+    }
+    if (!Hive.isBoxOpen(invoiceItemsBox)) {
+      await Hive.openBox(invoiceItemsBox);
+    }
+    if (!Hive.isBoxOpen(settingsBox)) {
+      await Hive.openBox(settingsBox);
+    }
+
+    // فتح الـ typed boxes
+    if (!Hive.isBoxOpen(paymentsBox)) {
+      await Hive.openBox<Payment>(paymentsBox);
+      print('✅ Payments box opened');
+    }
+
+    if (!Hive.isBoxOpen(expensesBox)) {
+      await Hive.openBox<Expense>(expensesBox);
+      print('✅ Expenses box opened');
+    }
+
+    // Box المعاملات (كاش بوكس) عادي
+    if (!Hive.isBoxOpen(boxTransactionsBox)) {
+      await Hive.openBox(boxTransactionsBox);
+      print('✅ Box opened (plain)');
+    }
+
+    print('✅ HiveService: All boxes ready');
   }
 
-  // وصول عام للصناديق غير المTyped
   static Box getBox(String name) => Hive.box(name);
 
-  // وصول Typed لصندوق المدفوعات
   static Box<Payment> getPaymentsBox() => Hive.box<Payment>(paymentsBox);
 
-  // التأكد من أن الصندوق مفتوح (ديناميكي)
-  static Future<void> ensureOpen(String name) => _openBoxSafe(name);
+  static Box<Expense> getExpensesBox() => Hive.box<Expense>(expensesBox);
 
-  // إغلاق جميع الصناديق
   static Future<void> closeAll() async {
     await Hive.close();
-  }
-
-  // ضغط صندوق لتقليل الحجم (اختياري)
-  static Future<void> compact(String name) async {
-    if (Hive.isBoxOpen(name)) {
-      await Hive.box(name).compact();
-    }
   }
 }

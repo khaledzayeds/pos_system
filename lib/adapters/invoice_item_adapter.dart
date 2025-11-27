@@ -4,7 +4,7 @@ import '../models/invoice_item.dart';
 
 class InvoiceItemAdapter extends TypeAdapter<InvoiceItem> {
   @override
-  final int typeId = 3;
+  final int typeId = 4; // لازم يطابق الموديل
 
   @override
   InvoiceItem read(BinaryReader reader) {
@@ -13,7 +13,7 @@ class InvoiceItemAdapter extends TypeAdapter<InvoiceItem> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
 
-    // معالجة آمنة 100% للـ costPrice
+    // معالجة آمنة للـ costPrice
     double costPrice = 0.0;
     if (fields[7] != null) {
       final value = fields[7];
@@ -42,14 +42,22 @@ class InvoiceItemAdapter extends TypeAdapter<InvoiceItem> {
   void write(BinaryWriter writer, InvoiceItem obj) {
     writer
       ..writeByte(8)
-      ..writeByte(0)..write(obj.id)
-      ..writeByte(1)..write(obj.invoiceId)
-      ..writeByte(2)..write(obj.productId)
-      ..writeByte(3)..write(obj.productName)
-      ..writeByte(4)..write(obj.quantity)
-      ..writeByte(5)..write(obj.price)
-      ..writeByte(6)..write(obj.amount)
-      ..writeByte(7)..write(obj.costPrice);
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(1)
+      ..write(obj.invoiceId)
+      ..writeByte(2)
+      ..write(obj.productId)
+      ..writeByte(3)
+      ..write(obj.productName)
+      ..writeByte(4)
+      ..write(obj.quantity)
+      ..writeByte(5)
+      ..write(obj.price)
+      ..writeByte(6)
+      ..write(obj.amount)
+      ..writeByte(7)
+      ..write(obj.costPrice);
   }
 
   @override

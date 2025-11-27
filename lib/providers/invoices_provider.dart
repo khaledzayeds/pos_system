@@ -1,54 +1,158 @@
-// lib/providers/invoices_provider.dart
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
+
 import '../models/invoice.dart';
 import '../models/invoice_item.dart';
 import '../database/hive_service.dart';
+import 'box_provider.dart';
 
 class InvoicesProvider extends ChangeNotifier {
-  late Box _invoicesBox;
-  late Box _itemsBox;
+  late Box invoicesBox;
+  late Box itemsBox;
+
   List<Invoice> _invoices = [];
   List<InvoiceItem> _invoiceItems = [];
+
   bool _isLoading = false;
+  BoxProvider? boxProvider;
 
   InvoicesProvider() {
-    _invoicesBox = HiveService.getBox(HiveService.invoicesBox);
-    _itemsBox = HiveService.getBox(HiveService.invoiceItemsBox);
+    invoicesBox = HiveService.getBox(HiveService.invoicesBox);
+    itemsBox = HiveService.getBox(HiveService.invoiceItemsBox);
     loadInvoices();
   }
 
-  // Getters
+  void setBoxProvider(BoxProvider provider) {
+    boxProvider = provider;
+  }
+
   List<Invoice> get invoices => _invoices;
   List<InvoiceItem> get invoiceItems => _invoiceItems;
   bool get isLoading => _isLoading;
   int get invoicesCount => _invoices.length;
 
-  // تحميل الفواتير
+  // تحميل الفواتير والعناصر (يدعم Invoice/Map قديم)
   void loadInvoices() {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
-      _invoices = _invoicesBox.values.cast<Invoice>().toList();
-      _invoiceItems = _itemsBox.values.cast<InvoiceItem>().toList();
+      final List<Invoice> convertedInvoices = [];
+      final List<InvoiceItem> convertedItems = [];
+
+      for (var value in invoicesBox.values) {
+        try {
+          if (value is Invoice) {
+            convertedInvoices.add(value);
+          } else if (value is Map) {
+            final map = Map<String, dynamic>.from(value as Map);
+            convertedInvoices.add(_mapToInvoice(map));
+          }
+        } catch (e) {
+          print('⚠️ Skip invoice: $e');
+        }
+      }
+
+      for (var value in itemsBox.values) {
+        try {
+          if (value is InvoiceItem) {
+            convertedItems.add(value);
+          } else if (value is Map) {
+            final map = Map<String, dynamic>.from(value as Map);
+            convertedItems.add(_mapToInvoiceItem(map));
+          }
+        } catch (e) {
+          print('⚠️ Skip invoice item: $e');
+        }
+      }
+
+      _invoices = convertedInvoices;
+      _invoiceItems = convertedItems;
+      print('✅ Loaded ${_invoices.length} invoices and ${_invoiceItems.length} items');
     } catch (e) {
-      debugPrint('Error loading invoices: $e');
+      print('❌ Error loading invoices: $e');
+      _invoices = [];
+      _invoiceItems = [];
     }
-    
+
     _isLoading = false;
     notifyListeners();
   }
 
-  // توليد رقم فاتورة
+  // Map -> Invoice
+  static Invoice _mapToInvoice(Map<String, dynamic> map) {
+    return Invoice(
+      id: map['id']?.toString() ?? '',
+      invoiceNo: _toInt(map['invoiceNo']),
+      date: _toDateTime(map['date']),
+      customerId: map['customerId']?.toString() ?? '',
+      customerName: map['customerName']?.toString(),
+      type: map['type']?.toString() ?? 'sale',
+      subtotal: _toDouble(map['subtotal']),
+      discount: _toDouble(map['discount']),
+      tax: _toDouble(map['tax']),
+      total: _toDouble(map['total']),
+      notes: map['notes']?.toString(),
+      createdAt: _toDateTime(map['createdAt']),
+    );
+  }
+
+  // Map -> InvoiceItem
+  static InvoiceItem _mapToInvoiceItem(Map<String, dynamic> map) {
+    return InvoiceItem(
+      id: map['id']?.toString() ?? '',
+      invoiceId: map['invoiceId']?.toString() ?? '',
+      productId: map['productId']?.toString() ?? '',
+      productName: map['productName']?.toString(),
+      quantity: _toInt(map['quantity']),
+      price: _toDouble(map['price']),
+      amount: _toDouble(map['amount']),
+      costPrice: _toDouble(map['costPrice']),
+    );
+  }
+
+  static int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 0;
+    return 0;
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (_) {
+        return DateTime.now();
+      }
+    }
+    if (value is int) {
+      return DateTime.fromMillisecondsSinceEpoch(value);
+    }
+    return DateTime.now();
+  }
+
   int generateInvoiceNo() {
-    if (_invoices.isEmpty) return 1001;
-    final maxNo = _invoices.map((inv) => inv.invoiceNo).reduce((a, b) => a > b ? a : b);
+    if (_invoices.isEmpty) {
+      return 1001;
+    }
+    final maxNo =
+        _invoices.map((inv) => inv.invoiceNo).reduce((a, b) => a > b ? a : b);
     return maxNo + 1;
   }
 
-  // حفظ الفاتورة - الطريقة الآمنة
   Future<Map<String, dynamic>> saveInvoice({
     required String customerId,
     required String customerName,
@@ -58,48 +162,41 @@ class InvoicesProvider extends ChangeNotifier {
     double tax = 0,
     double shipping = 0,
     String? notes,
+    String? paymentMethod,
+    double? paidAmount,
   }) async {
     try {
-      // التحقق من البيانات الأساسية
       if (customerId.isEmpty || customerName.isEmpty) {
-        return {'success': false, 'message': 'يجب اختيار عميل'};
+        return {'success': false, 'message': 'Invalid customer'};
       }
 
       if (items.isEmpty) {
-        return {'success': false, 'message': 'يجب إضافة منتج واحد على الأقل'};
+        return {'success': false, 'message': 'No items added'};
       }
 
-      // حساب الإجمالي بطريقة آمنة
       double subtotal = 0;
       for (var item in items) {
-        // معاملة آمنة للـ amount
         double amount = 0;
         if (item.containsKey('amount') && item['amount'] != null) {
           final val = item['amount'];
-          if (val is double) {
-            amount = val;
-          } else if (val is int) {
-            amount = val.toDouble();
-          } else {
-            amount = double.tryParse(val.toString()) ?? 0;
-          }
+          amount = val is double
+              ? val
+              : val is int
+                  ? val.toDouble()
+                  : double.tryParse(val.toString()) ?? 0;
         }
         subtotal += amount;
       }
 
-      // حساب الخصم والضريبة والشحن
       double discountValue = discount > 0 ? discount : 0;
       double taxValue = tax > 0 ? tax : 0;
       double shippingValue = shipping > 0 ? shipping : 0;
-
-      // حساب الإجمالي النهائي
       double total = subtotal - discountValue + taxValue + shippingValue;
 
       if (total <= 0) {
-        return {'success': false, 'message': 'الإجمالي يجب أن يكون أكبر من صفر'};
+        return {'success': false, 'message': 'Total must be greater than 0'};
       }
 
-      // إنشاء الفاتورة
       final invoiceId = const Uuid().v4();
       final invoice = Invoice(
         id: invoiceId,
@@ -115,123 +212,99 @@ class InvoicesProvider extends ChangeNotifier {
         notes: notes,
       );
 
-      // حفظ الفاتورة في قاعدة البيانات
-      await _invoicesBox.put(invoice.id, invoice);
+      await invoicesBox.put(invoice.id, invoice);
       _invoices.add(invoice);
 
-      // حفظ بنود الفاتورة بطريقة آمنة
       for (var item in items) {
         try {
-          // معاملة آمنة للـ costPrice
-          double costPrice = 0;
-          if (item.containsKey('costPrice') && item['costPrice'] != null) {
-            final val = item['costPrice'];
-            if (val is double) {
-              costPrice = val;
-            } else if (val is int) {
-              costPrice = val.toDouble();
-            } else {
-              costPrice = double.tryParse(val.toString()) ?? 0;
-            }
-          }
-
-          // معاملة آمنة للـ price
-          double price = 0;
-          if (item.containsKey('price') && item['price'] != null) {
-            final val = item['price'];
-            if (val is double) {
-              price = val;
-            } else if (val is int) {
-              price = val.toDouble();
-            } else {
-              price = double.tryParse(val.toString()) ?? 0;
-            }
-          }
-
-          // معاملة آمنة للـ amount
-          double amount = 0;
-          if (item.containsKey('amount') && item['amount'] != null) {
-            final val = item['amount'];
-            if (val is double) {
-              amount = val;
-            } else if (val is int) {
-              amount = val.toDouble();
-            } else {
-              amount = double.tryParse(val.toString()) ?? 0;
-            }
-          }
-
           final invoiceItem = InvoiceItem(
             id: const Uuid().v4(),
             invoiceId: invoiceId,
             productId: item['productId'] as String? ?? '',
             productName: item['productName'] as String?,
-            //description: item['description'] as String?,
             quantity: item['quantity'] as int? ?? 1,
-            price: price,
-            amount: amount,
-            costPrice: costPrice,
+            price: _toDouble(item['price']),
+            amount: _toDouble(item['amount']),
+            costPrice: _toDouble(item['costPrice']),
           );
 
-          await _itemsBox.put(invoiceItem.id, invoiceItem);
+          await itemsBox.put(invoiceItem.id, invoiceItem);
           _invoiceItems.add(invoiceItem);
         } catch (itemError) {
-          debugPrint('Error saving invoice item: $itemError');
-          // استمر مع البندود التالية بدل الفشل كامل
+          print('Error saving invoice item: $itemError');
         }
+      }
+
+      // تسجيل حركة الصندوق للمبيعات/المشتريات النقدي
+      if (boxProvider != null &&
+          paymentMethod == 'cash' &&
+          paidAmount != null &&
+          paidAmount > 0) {
+        final isSale = !type.startsWith('شراء');
+        final boxType = isSale ? 'in' : 'out';
+        final boxSource = isSale ? 'sale' : 'purchase';
+
+        await boxProvider!.addTransaction(
+          type: boxType,
+          amount: paidAmount,
+          source: boxSource,
+          referenceId: invoiceId,
+          note: isSale
+              ? 'فاتورة مبيعات #${invoice.invoiceNo}'
+              : 'فاتورة شراء #${invoice.invoiceNo}',
+          partyName: customerName,
+        );
       }
 
       notifyListeners();
       return {
         'success': true,
-        'message': 'تم حفظ الفاتورة بنجاح',
+        'message': '',
         'invoiceId': invoiceId,
         'invoiceNo': invoice.invoiceNo,
       };
     } catch (e) {
-      debugPrint('Error saving invoice: $e');
-      return {'success': false, 'message': 'حدث خطأ: $e'};
+      print('Error saving invoice: $e');
+      return {'success': false, 'message': '$e'};
     }
   }
 
-  // الحصول على بنود فاتورة
   List<InvoiceItem> getInvoiceItems(String invoiceId) {
-    return _invoiceItems
-        .where((item) => item.invoiceId == invoiceId)
-        .toList();
+    return _invoiceItems.where((item) => item.invoiceId == invoiceId).toList();
   }
 
-  // حذف فاتورة
   Future<bool> deleteInvoice(String invoiceId) async {
     try {
-      await _invoicesBox.delete(invoiceId);
-      _invoices.removeWhere((inv) => inv.id == invoiceId);
-      
-      // حذف البنود المرتبطة
-      final itemsToDelete = _invoiceItems
-          .where((item) => item.invoiceId == invoiceId)
-          .toList();
-      for (var item in itemsToDelete) {
-        await _itemsBox.delete(item.key);
+      if (boxProvider != null) {
+        await boxProvider!.deleteByReference(invoiceId);
       }
+
+      await invoicesBox.delete(invoiceId);
+      _invoices.removeWhere((inv) => inv.id == invoiceId);
+
+      final itemsToDelete =
+          _invoiceItems.where((item) => item.invoiceId == invoiceId).toList();
+      for (var item in itemsToDelete) {
+        await itemsBox.delete(item.key);
+      }
+
       _invoiceItems.removeWhere((item) => item.invoiceId == invoiceId);
-      
       notifyListeners();
       return true;
     } catch (e) {
-      debugPrint('Error deleting invoice: $e');
+      print('Error deleting invoice: $e');
       return false;
     }
   }
 
-  // توليد ID
-  String generateId() => const Uuid().v4();
+  String generateId() {
+    return const Uuid().v4();
+  }
 
-  // الحصول على فاتورة بـ ID
   Invoice? getInvoiceById(String id) {
     try {
-      return _invoicesBox.get(id);
-    } catch (e) {
+      return invoicesBox.get(id);
+    } catch (_) {
       return null;
     }
   }

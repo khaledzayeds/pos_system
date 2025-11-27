@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 
 import 'aging_report_screen.dart';
+import 'detailed_profit_analysis_screen.dart';
 import 'expenses_report_screen.dart';
 import 'export_screen.dart';
+import 'financial_summary_screen.dart';
 import 'profit_dashboard_screen.dart';
 
 import 'purchases_report_screen.dart';
@@ -21,12 +23,24 @@ import 'sales_report_screen.dart';
 
 
 
+
 // أضف استيراد باقي شاشات التقارير هنا لاحقاً
 
 class ReportsScreen extends StatelessWidget {
   ReportsScreen({Key? key}) : super(key: key);
 
   final List<Map<String, dynamic>> reports = [
+    {
+      'title': 'تقرير مالي شامل',
+      'icon': Icons.account_balance,
+      'color': Colors.teal,
+    },
+
+    {
+      'title': 'تحليل الربحيه التفصيليه',
+      'icon': Icons.analytics,
+      'color': Colors.purple,
+    },
     {
       'title': 'الربحية والإحصائيات',
       'icon': Icons.bar_chart,
@@ -86,6 +100,8 @@ class ReportsScreen extends StatelessWidget {
 
   // ربط كل تقرير بصفحته (أضف الصفحات تدريجياً)
   final Map<String, Widget Function()> reportPages = {
+    'تقرير مالي شامل': () =>   FinancialSummaryScreen(),
+    'تحليل الربحيه التفصيليه' : () => const DetailedProfitAnalysisScreen(),
     'الربحية والإحصائيات': () => const ProfitDashboardScreen(),
     'تقرير المبيعات': () => const SalesReportScreen(),
     'تقرير المشتريات': () => const PurchasesReportScreen(),

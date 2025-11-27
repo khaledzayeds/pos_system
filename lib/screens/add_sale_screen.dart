@@ -8,6 +8,7 @@ import '../../providers/payments_provider.dart';
 import '../../models/product.dart';
 import '../../models/customer.dart';
 import '../../models/payment.dart';
+import '../providers/box_provider.dart';
 
 class AddSaleScreen extends StatefulWidget {
   const AddSaleScreen({Key? key}) : super(key: key);
@@ -68,12 +69,14 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
     });
   }
 
-  Future<void> _saveInvoice() async {
+Future<void> _saveInvoice() async {
     if (_isSaving) return;
 
     final customersProvider = context.read<CustomersProvider>();
     final productsProvider = context.read<ProductsProvider>();
     final invoicesProvider = context.read<InvoicesProvider>();
+    // ✅ إضافة BoxProvider
+    final boxProvider = context.read<BoxProvider>();
 
     if (selectedCustomerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -122,15 +125,19 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
 
     final customer = customersProvider.getCustomerById(selectedCustomerId!);
 
+    // ✅ تمرير معلومات الدفع
     final result = await invoicesProvider.saveInvoice(
       customerId: selectedCustomerId!,
       customerName: customer?.name ?? '',
       type: invoiceType,
       items: validItems,
       notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+      paymentMethod: invoiceType == 'نقدي' ? 'cash' : 'credit', // ✅ إضافة
+      paidAmount: invoiceType == 'نقدي' ? total : 0, // ✅ إضافة
     );
 
     if (result['success']) {
+      // تحديث المخزون
       for (var item in validItems) {
         final product = productsProvider.getProductById(item['productId']);
         if (product != null) {
@@ -142,6 +149,7 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
         }
       }
 
+      // تحديث رصيد العميل
       if (customer != null) {
         if (invoiceType == 'آجل') {
           customer.balance -= total;
@@ -149,6 +157,18 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
           customer.balance += total;
         }
         await customersProvider.updateCustomer(customer);
+      }
+
+      // ✅ تحديث الصندوق للمرتجع (لأن النقدي هيتعمل تلقائي في InvoicesProvider)
+      if (invoiceType == 'مرتجع') {
+        await boxProvider.addTransaction(
+          type: 'out',
+          amount: total,
+          source: 'sale',
+          referenceId: result['invoiceId'],
+          note: 'مرتجع مبيعات - فاتورة #${result['invoiceNo']}',
+          partyName: customer?.name,
+        );
       }
 
       if (mounted) {
@@ -170,6 +190,7 @@ class _AddSaleScreenState extends State<AddSaleScreen> {
 
     setState(() => _isSaving = false);
   }
+
 
   void _confirmCancel() {
     showDialog(

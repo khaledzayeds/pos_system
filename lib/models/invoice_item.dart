@@ -1,7 +1,7 @@
 // lib/models/invoice_item.dart
 import 'package:hive/hive.dart';
 
-@HiveType(typeId: 3)
+@HiveType(typeId: 4) // typeId مختلف عن Invoice
 class InvoiceItem extends HiveObject {
   @HiveField(0)
   late String id;

@@ -55,73 +55,58 @@ class _ProfitDashboardScreenState extends State<ProfitDashboardScreen> {
     final customersProvider = context.watch<CustomersProvider>();
     final suppliersProvider = context.watch<SuppliersProvider>();
 
-    final dateRange = _getDateRange();
+   final dateRange = _getDateRange();
 
-    // فلترة فواتير البيع (بدون المرتجعات)
-    final salesInvoices = invoicesProvider.invoices.where((inv) {
-      return inv.type == 'نقدي' || inv.type == 'آجل' &&
-          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
-          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
-    }).toList();
+// ✅ الفلاتر
+final salesInvoices = invoicesProvider.invoices.where((inv) {
+  return inv.type != 'مرتجع' &&
+      !inv.type.contains('مرتجع') &&
+      !inv.type.contains('شراء') &&
+      inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+      inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+}).toList();
 
-    // فلترة المرتجعات (منفصلة)
-    final returnInvoices = invoicesProvider.invoices.where((inv) {
-      return inv.type == 'مرتجع' &&
-          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
-          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
-    }).toList();
+final returnInvoices = invoicesProvider.invoices.where((inv) {
+  return inv.type.contains('مرتجع') &&
+      !inv.type.contains('شراء') &&
+      inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+      inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+}).toList();
 
-    // فلترة فواتير الشراء
-    final purchasesInvoices = invoicesProvider.invoices.where((inv) {
-      return inv.type.startsWith('شراء') &&
-          inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
-          inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
-    }).toList();
+final purchasesInvoices = invoicesProvider.invoices.where((inv) {
+  return inv.type.contains('شراء') &&
+      inv.date.isAfter(dateRange.start.subtract(const Duration(days: 1))) &&
+      inv.date.isBefore(dateRange.end.add(const Duration(days: 1)));
+}).toList();
 
-    // حساب المبيعات (بدون المرتجعات)
-    double actualProfit = 0;
-    double totalSaleRevenue = 0;
-    double totalCost = 0;
+// ✅ الحساب البسيط (من إجمالي الفواتير)
+double totalSaleRevenue = salesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
+double returnRevenue = returnInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
+double totalCost = purchasesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
 
-    for (var invoice in salesInvoices) {
-      final items = invoicesProvider.getInvoiceItems(invoice.id);
-      for (var item in items) {
-        actualProfit += item.profit;
-        totalSaleRevenue += item.amount;
-        totalCost += (item.costPrice * item.quantity);
-      }
-    }
+// ✅ المتغيرات المطلوبة
+double actualProfit = totalSaleRevenue - totalCost;
+double returnProfit = 0;
 
-    // خصم المرتجعات من المبيعات
-    double returnRevenue = 0;
-    double returnProfit = 0;
+// صافي المبيعات بعد خصم المرتجعات
+final netSaleRevenue = totalSaleRevenue - returnRevenue;
+final netProfit = actualProfit - returnProfit;
 
-    for (var invoice in returnInvoices) {
-      final items = invoicesProvider.getInvoiceItems(invoice.id);
-      for (var item in items) {
-        returnRevenue += item.amount;
-        returnProfit += item.profit;
-      }
-    }
+// حساب الحركة المالية الإجمالية
+final totalSales = totalSaleRevenue;
+final totalReturns = returnRevenue;
+final totalPurchases = totalCost;
+final cashFlow = (totalSales - totalReturns) - totalPurchases;
 
-    // صافي المبيعات بعد خصم المرتجعات
-    final netSaleRevenue = totalSaleRevenue - returnRevenue;
-    final netProfit = actualProfit - returnProfit;
+// هامش الربح الفعلي
+final profitMargin = netSaleRevenue > 0 ? (netProfit / netSaleRevenue * 100) : 0;
 
-    // حساب الحركة المالية الإجمالية
-    final totalSales = salesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
-    final totalReturns = returnInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
-    final totalPurchases = purchasesInvoices.fold<double>(0, (sum, inv) => sum + inv.total);
-    final cashFlow = (totalSales - totalReturns) - totalPurchases;
+// إحصائيات إضافية
+final totalProducts = productsProvider.products.length;
+final totalCustomers = customersProvider.customers.length;
+final totalSuppliers = suppliersProvider.suppliers.length;
+final lowStockProducts = productsProvider.products.where((p) => p.isLowStock).length;
 
-    // هامش الربح الفعلي
-    final profitMargin = netSaleRevenue > 0 ? (netProfit / netSaleRevenue * 100) : 0;
-
-    // إحصائيات إضافية
-    final totalProducts = productsProvider.products.length;
-    final totalCustomers = customersProvider.customers.length;
-    final totalSuppliers = suppliersProvider.suppliers.length;
-    final lowStockProducts = productsProvider.products.where((p) => p.isLowStock).length;
 
     return Scaffold(
       appBar: AppBar(

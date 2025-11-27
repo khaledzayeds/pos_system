@@ -1,11 +1,13 @@
+// lib/screens/finance/add_receipt_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/customers_provider.dart';
 import '../../providers/suppliers_provider.dart';
 import '../../providers/payments_provider.dart';
+import '../../providers/box_provider.dart'; // ✅
 
 class AddReceiptScreen extends StatefulWidget {
-  const AddReceiptScreen({super.key});
+  const AddReceiptScreen({Key? key}) : super(key: key);
 
   @override
   State<AddReceiptScreen> createState() => _AddReceiptScreenState();
@@ -15,7 +17,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
   final _formKey = GlobalKey<FormState>();
 
   DateTime _date = DateTime.now();
-  String _partyType = 'customer';
+  String _partyType = 'customer'; // 'customer' أو 'supplier'
   String? _selectedPartyId;
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
@@ -37,11 +39,12 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
       ),
       body: Consumer2<CustomersProvider, SuppliersProvider>(
         builder: (ctx, customersProvider, suppliersProvider, _) {
+          // ✅ اختيار القائمة حسب النوع
           final allParties = _partyType == 'customer'
               ? customersProvider.customers.map((c) => {
                     'id': c.id,
                     'name': c.name,
-                    'balance': -c.balance,
+                    'balance': -c.balance, // عكس الرصيد للعملاء
                   }).toList()
               : suppliersProvider.suppliers.map((s) => {
                     'id': s.id,
@@ -63,6 +66,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // ✅ اختيار النوع (عميل/مورد)
                   Card(
                     elevation: 2,
                     child: Padding(
@@ -114,6 +118,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // ✅ بيانات الطرف المختار
                   if (selectedParty != null && selectedParty.isNotEmpty)
                     Card(
                       color: Colors.blue[50],
@@ -160,6 +165,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                     ),
                   const SizedBox(height: 16),
 
+                  // ✅ التاريخ
                   Row(
                     children: [
                       Expanded(
@@ -173,6 +179,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // ✅ اختيار الطرف
                   DropdownButtonFormField<String>(
                     value: _selectedPartyId,
                     decoration: InputDecoration(
@@ -197,11 +204,12 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // ✅ المبلغ المستلم
                   TextFormField(
                     controller: _amountCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'المبلغ المقبوض',
+                      labelText: 'المبلغ المستلم',
                       border: OutlineInputBorder(),
                     ),
                     validator: (_) {
@@ -213,6 +221,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // ✅ ملاحظة
                   TextFormField(
                     controller: _noteCtrl,
                     decoration: const InputDecoration(
@@ -223,6 +232,7 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
                   ),
                   const SizedBox(height: 24),
 
+                  // ✅ زر الحفظ
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -278,15 +288,17 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
     try {
       final amount = double.parse(_amountCtrl.text);
       final paymentsProvider = context.read<PaymentsProvider>();
+      final boxProvider = context.read<BoxProvider>(); // ✅
 
-      // ✅ 1. حفظ سند القبض
-      final result = await paymentsProvider.addReceipt(
+      // ✅ حفظ سند القبض
+      final result = await paymentsProvider.addPayment(
         date: _date,
         method: 'cash',
         amount: amount,
         partyType: _partyType,
         partyId: _selectedPartyId,
         note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+        paymentType: 'receipt',
       );
 
       if (!result['success']) {
@@ -298,36 +310,37 @@ class _AddReceiptScreenState extends State<AddReceiptScreen> {
         return;
       }
 
-      // ✅ 2. تحديث الرصيد
+      // ✅ تحديث الرصيد
+      String partyName = '';
       if (_partyType == 'customer') {
         final customersProvider = context.read<CustomersProvider>();
         final customer = customersProvider.customers.firstWhere((c) => c.id == _selectedPartyId);
-        final newBalance = customer.balance + amount;
+        partyName = customer.name;
+        final newBalance = customer.balance - amount; // القبض ينقص الدين
         await customersProvider.updateCustomerBalance(_selectedPartyId!, newBalance);
       } else {
-        // ✅ المورد - القبض ينقص الدين
         final suppliersProvider = context.read<SuppliersProvider>();
-        final suppliers = suppliersProvider.suppliers;
-        final supplierIndex = suppliers.indexWhere((s) => s.id == _selectedPartyId);
-        
-        if (supplierIndex != -1) {
-          final supplier = suppliers[supplierIndex];
-          final newBalance = supplier.balance - amount;
-          
-          // ✅ تحديث الرصيد مباشرة
-          supplier.balance = newBalance;
-          await suppliersProvider.updateSupplier(supplier);
-          
-          // ✅ إجبار التحديث
-          suppliersProvider.notifyListeners();
-        }
+        final supplier = suppliersProvider.suppliers.firstWhere((s) => s.id == _selectedPartyId);
+        partyName = supplier.name;
+        final newBalance = supplier.balance - amount; // القبض يقلل المستحق
+        await suppliersProvider.updateSupplierBalance(_selectedPartyId!, newBalance);
       }
+
+      // ✅ إضافة للصندوق (دخول)
+      await boxProvider.addTransaction(
+        type: 'in',
+        amount: amount,
+        source: 'payment',
+        date: _date,
+        note: 'سند قبض من $partyName${_noteCtrl.text.isEmpty ? '' : ' - ${_noteCtrl.text}'}',
+        partyName: partyName,
+      );
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('✓ تم قبض ${amount.toStringAsFixed(2)} ج بنجاح'),
+          content: Text('✓ تم استلام ${amount.toStringAsFixed(2)} ج بنجاح'),
           duration: const Duration(seconds: 2),
           backgroundColor: Colors.green,
         ),

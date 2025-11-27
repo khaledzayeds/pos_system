@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import '../providers/box_provider.dart';
 import '../providers/products_provider.dart';
 import '../providers/suppliers_provider.dart';
 import '../providers/invoices_provider.dart';
@@ -68,6 +69,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     final suppliersProvider = context.read<SuppliersProvider>();
     final productsProvider = context.read<ProductsProvider>();
     final invoicesProvider = context.read<InvoicesProvider>();
+    // ✅ إضافة BoxProvider
+    final boxProvider = context.read<BoxProvider>();
 
     if (selectedSupplierId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -106,15 +109,19 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
 
     final supplier = suppliersProvider.getSupplierById(selectedSupplierId!);
 
+    // ✅ تمرير معلومات الدفع
     final result = await invoicesProvider.saveInvoice(
       customerId: selectedSupplierId!,
       customerName: supplier?.name ?? '',
       type: 'شراء-$invoiceType',
       items: validItems,
       notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+      paymentMethod: invoiceType == 'نقدي' ? 'cash' : 'credit', // ✅ إضافة
+      paidAmount: invoiceType == 'نقدي' ? total : 0, // ✅ إضافة
     );
 
     if (result['success']) {
+      // تحديث المخزون
       for (var item in validItems) {
         final product = productsProvider.getProductById(item['productId']);
         if (product != null) {
@@ -126,6 +133,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         }
       }
 
+      // تحديث رصيد المورد
       if (supplier != null) {
         if (invoiceType == 'آجل') {
           supplier.balance += total;
@@ -133,6 +141,18 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           supplier.balance -= total;
         }
         await suppliersProvider.updateSupplier(supplier);
+      }
+
+      // ✅ تحديث الصندوق للمرتجع (النقدي هيتعمل تلقائي في InvoicesProvider)
+      if (invoiceType == 'مرتجع') {
+        await boxProvider.addTransaction(
+          type: 'in', // ✅ مرتجع مشتريات = دخول للصندوق
+          amount: total,
+          source: 'purchase',
+          referenceId: result['invoiceId'],
+          note: 'مرتجع مشتريات - فاتورة #${result['invoiceNo']}',
+          partyName: supplier?.name,
+        );
       }
 
       if (mounted) {
@@ -154,6 +174,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
 
     setState(() => _isSaving = false);
   }
+
 
   void _confirmCancel() {
     showDialog(

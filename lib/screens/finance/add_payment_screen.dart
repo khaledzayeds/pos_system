@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/customers_provider.dart';
 import '../../providers/suppliers_provider.dart';
 import '../../providers/payments_provider.dart';
+import '../../providers/box_provider.dart'; // ✅ إضافة
 
 class AddPaymentScreen extends StatefulWidget {
   const AddPaymentScreen({super.key});
@@ -286,6 +287,7 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
     try {
       final amount = double.parse(_amountCtrl.text);
       final paymentsProvider = context.read<PaymentsProvider>();
+      final boxProvider = context.read<BoxProvider>(); // ✅ إضافة
 
       // ✅ حفظ سند الصرف
       final result = await paymentsProvider.addPayment(
@@ -308,18 +310,30 @@ class _AddPaymentScreenState extends State<AddPaymentScreen> {
       }
 
       // ✅ تحديث الرصيد
+      String partyName = '';
       if (_partyType == 'customer') {
         final customersProvider = context.read<CustomersProvider>();
         final customer = customersProvider.customers.firstWhere((c) => c.id == _selectedPartyId);
-        final newBalance = customer.balance - amount; // الصرف ينقص الرصيد
+        partyName = customer.name;
+        final newBalance = customer.balance - amount;
         await customersProvider.updateCustomerBalance(_selectedPartyId!, newBalance);
       } else {
         final suppliersProvider = context.read<SuppliersProvider>();
         final supplier = suppliersProvider.suppliers.firstWhere((s) => s.id == _selectedPartyId);
-        final newBalance = supplier.balance + amount; // الصرف يزيد الدين
-        supplier.balance = newBalance;
-        await suppliersProvider.updateSupplier(supplier);
+        partyName = supplier.name;
+        final newBalance = supplier.balance + amount;
+        await suppliersProvider.updateSupplierBalance(_selectedPartyId!, newBalance);
       }
+
+      // ✅ إضافة للصندوق (خروج)
+      await boxProvider.addTransaction(
+        type: 'out',
+        amount: amount,
+        source: 'payment',
+        date: _date,
+        note: 'سند صرف لـ $partyName${_noteCtrl.text.isEmpty ? '' : ' - ${_noteCtrl.text}'}',
+        partyName: partyName,
+      );
 
       if (!mounted) return;
 

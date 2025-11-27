@@ -28,6 +28,7 @@ dependencies:
   flutter_typeahead: ^4.8.0         
   flutter_localizations:           
     sdk: flutter
+  image_picker: ^1.0.7  # ✅ النسخة الأحدثة
 
 
 dev_dependencies:

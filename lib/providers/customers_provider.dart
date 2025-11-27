@@ -1,4 +1,3 @@
-// lib/providers/customers_provider.dart
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -6,12 +5,12 @@ import '../models/customer.dart';
 import '../database/hive_service.dart';
 
 class CustomersProvider extends ChangeNotifier {
-  late Box _box;
+  late Box box;
   List<Customer> _customers = [];
   bool _isLoading = false;
 
   CustomersProvider() {
-    _box = HiveService.getBox(HiveService.customersBox);
+    box = HiveService.getBox(HiveService.customersBox);
     loadCustomers();
   }
 
@@ -19,76 +18,132 @@ class CustomersProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   int get customersCount => _customers.length;
 
+  // ✅ معالجة التحويل من JSON إلى Customer Objects
   void loadCustomers() {
     _isLoading = true;
     notifyListeners();
-    _customers = _box.values.cast<Customer>().toList();
+
+    try {
+      final convertedCustomers = <Customer>[];
+
+      for (var value in box.values) {
+        try {
+          if (value is Customer) {
+            convertedCustomers.add(value);
+          } else if (value is Map) {
+            final map = Map<String, dynamic>.from(value as Map);
+            convertedCustomers.add(_mapToCustomer(map));
+          }
+        } catch (e) {
+          print('⚠️ Skip customer item: $e');
+        }
+      }
+
+      _customers = convertedCustomers;
+      print('✅ Loaded ${_customers.length} customers');
+    } catch (e) {
+      print('❌ Error loading customers: $e');
+      _customers = [];
+    }
+
     _isLoading = false;
     notifyListeners();
   }
 
-  // التحقق من تكرار الاسم
-  bool isNameDuplicate(String name, {String? excludeId}) {
-    return _customers.any((c) => 
-      c.name.trim().toLowerCase() == name.trim().toLowerCase() && 
-      c.id != excludeId
+  // ✅ تحويل Map إلى Customer
+  static Customer _mapToCustomer(Map<String, dynamic> map) {
+    return Customer(
+      id: map['id']?.toString() ?? '',
+      name: map['name']?.toString() ?? '',
+      phone: map['phone']?.toString(),
+      email: map['email']?.toString(),
+      address: map['address']?.toString(),
+      balance: _toDouble(map['balance']),
+      notes: map['notes']?.toString(),
+      createdAt: _toDateTime(map['createdAt']),
+      updatedAt: _toDateTime(map['updatedAt']),
     );
   }
 
-  // التحقق من تكرار رقم الهاتف
+  // ✅ دوال مساعدة للتحويل الآمن
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is DateTime) return value;
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (e) {
+        return DateTime.now();
+      }
+    }
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    return DateTime.now();
+  }
+
+  bool isNameDuplicate(String name, {String? excludeId}) {
+    return _customers.any((c) =>
+        c.name.trim().toLowerCase() == name.trim().toLowerCase() &&
+        c.id != excludeId);
+  }
+
   bool isPhoneDuplicate(String? phone, {String? excludeId}) {
     if (phone == null || phone.isEmpty) return false;
-    return _customers.any((c) => 
-      c.phone?.trim() == phone.trim() && 
-      c.id != excludeId
-    );
+    return _customers.any((c) =>
+        c.phone?.trim() == phone.trim() && c.id != excludeId);
   }
 
   Future<Map<String, dynamic>> addCustomer(Customer customer) async {
     try {
       if (isNameDuplicate(customer.name)) {
-        return {'success': false, 'message': 'هذا الاسم موجود بالفعل!'};
+        return {'success': false, 'message': 'Customer name already exists!'};
       }
-
       if (isPhoneDuplicate(customer.phone)) {
-        return {'success': false, 'message': 'رقم الهاتف هذا مستخدم بالفعل!'};
+        return {'success': false, 'message': 'Phone number already exists!'};
       }
 
-      await _box.put(customer.id, customer);
+      await box.put(customer.id, customer);
       _customers.add(customer);
       notifyListeners();
-      return {'success': true, 'message': 'تم إضافة العميل بنجاح'};
+      return {'success': true, 'message': ''};
     } catch (e) {
-      return {'success': false, 'message': 'حدث خطأ أثناء الحفظ'};
+      return {'success': false, 'message': '$e'};
     }
   }
 
   Future<Map<String, dynamic>> updateCustomer(Customer customer) async {
     try {
       if (isNameDuplicate(customer.name, excludeId: customer.id)) {
-        return {'success': false, 'message': 'هذا الاسم موجود بالفعل!'};
+        return {'success': false, 'message': 'Customer name already exists!'};
       }
-
       if (isPhoneDuplicate(customer.phone, excludeId: customer.id)) {
-        return {'success': false, 'message': 'رقم الهاتف هذا مستخدم بالفعل!'};
+        return {'success': false, 'message': 'Phone number already exists!'};
       }
 
       customer.updatedAt = DateTime.now();
-      await _box.put(customer.id, customer);
+      await box.put(customer.id, customer);
+
       int index = _customers.indexWhere((c) => c.id == customer.id);
       if (index != -1) {
         _customers[index] = customer;
-        notifyListeners();
       }
-      return {'success': true, 'message': 'تم التعديل بنجاح'};
+      notifyListeners();
+      return {'success': true, 'message': ''};
     } catch (e) {
-      return {'success': false, 'message': 'حدث خطأ أثناء التعديل'};
+      return {'success': false, 'message': '$e'};
     }
   }
 
   Future<bool> deleteCustomer(String id) async {
     try {
-      await _box.delete(id);
+      await box.delete(id);
       _customers.removeWhere((c) => c.id == id);
       notifyListeners();
       return true;
@@ -103,21 +158,20 @@ class CustomersProvider extends ChangeNotifier {
 
   Customer? getCustomerById(String id) {
     try {
-      return _box.get(id);
+      return box.get(id);
     } catch (e) {
       return null;
     }
   }
 
-  // ✅ تحديث رصيد العميل
   Future<void> updateCustomerBalance(String customerId, double newBalance) async {
     try {
-      final customer = _box.get(customerId);
+      final customer = box.get(customerId);
       if (customer != null) {
         customer.balance = newBalance;
         customer.updatedAt = DateTime.now();
-        await _box.put(customerId, customer);
-        
+        await box.put(customerId, customer);
+
         int index = _customers.indexWhere((c) => c.id == customerId);
         if (index != -1) {
           _customers[index] = customer;
@@ -125,7 +179,7 @@ class CustomersProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('Error updating customer balance: $e');
+      print('Error updating customer balance: $e');
     }
   }
 }

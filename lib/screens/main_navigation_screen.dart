@@ -30,7 +30,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const HomeScreen(),
     const ProductsScreen(),
     const FinanceScreen(),
-     ReportsScreen(),
+    ReportsScreen(),
   ];
 
   @override
@@ -120,7 +120,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           onPressed: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const AddPurchaseScreen()),
+              MaterialPageRoute(
+                  builder: (context) => const AddPurchaseScreen()),
             );
           },
           backgroundColor: const Color(0xFF2E7D32),
@@ -132,7 +133,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           onPressed: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const AddProductScreen()),
+              MaterialPageRoute(
+                  builder: (context) => const AddProductScreen()),
             );
           },
           backgroundColor: const Color(0xFF2E7D32),
@@ -165,7 +167,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 Navigator.pop(ctx);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const AddReceiptScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const AddReceiptScreen()),
                 );
               },
             ),
@@ -176,7 +179,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 Navigator.pop(ctx);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const AddPaymentScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const AddPaymentScreen()),
                 );
               },
             ),
@@ -187,7 +191,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 Navigator.pop(ctx);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const AddExpenseScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const AddExpenseScreen()),
                 );
               },
             ),
@@ -209,14 +214,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const Icon(
+              children: const [
+                Icon(
                   Icons.store,
                   color: Colors.white,
                   size: 48,
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                SizedBox(height: 8),
+                Text(
                   'نظام نقاط البيع',
                   style: TextStyle(
                     color: Colors.white,
@@ -245,7 +250,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const SettingsScreen()),
               );
             },
           ),
@@ -260,10 +266,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.restore, color: Colors.orange),
-            title: const Text('استعادة نسخة احتياطية'),
+            title: const Text('استعادة من النسخ الداخلية'),
             onTap: () {
               Navigator.pop(context);
               _restoreBackupFromDrawer(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.file_open, color: Colors.purple),
+            title: const Text('استعادة من ملف خارجي'),
+            subtitle: const Text('اختر ملف النسخة الاحتياطية من الذاكرة'),
+            onTap: () {
+              Navigator.pop(context);
+              _restoreBackupFromFile(context);
             },
           ),
         ],
@@ -271,17 +286,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  // ✅ دالة النسخ الاحتياطي مع رسائل واضحة
+  // =============================
+  // إنشاء النسخة الاحتياطية
+  // =============================
   Future<void> _createBackupFromDrawer(BuildContext context) async {
     try {
-      // عرض Progress Dialog
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => const AlertDialog(
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            children: const [
+            children: [
               CircularProgressIndicator(),
               SizedBox(height: 16),
               Text('جاري إنشاء النسخة الاحتياطية...'),
@@ -289,16 +305,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
         ),
       );
-      
+
       final filePath = await BackupService.createBackup();
-      
-      // إغلاق Progress Dialog
+
       if (Navigator.canPop(context)) {
         Navigator.pop(context);
       }
 
       if (filePath != null && context.mounted) {
-        // عرض Success Dialog
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -318,7 +332,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                const Text('مكان الحفظ:'),
+                const Text('مكان الحفظ (داخل التطبيق):'),
                 const SizedBox(height: 4),
                 Container(
                   padding: const EdgeInsets.all(8),
@@ -328,7 +342,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   ),
                   child: Text(
                     filePath,
-                    style: const TextStyle(fontSize: 11, color: Colors.blue),
+                    style:
+                        const TextStyle(fontSize: 11, color: Colors.blueGrey),
                   ),
                 ),
               ],
@@ -363,18 +378,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  // ✅ دالة الاستعادة مع اختيار النسخة
+  // =============================
+  // استعادة من النسخ الداخلية (مجلد backups)
+  // =============================
   Future<void> _restoreBackupFromDrawer(BuildContext context) async {
     try {
-      // 1. جلب قائمة النسخ الاحتياطية
       final backupsList = await BackupService.getBackupsListWithDetails();
-      
+
       if (backupsList.isEmpty) {
-        _showErrorDialog(context, 'لا توجد نسخ احتياطية محفوظة');
+        _showErrorDialog(context, 'لا توجد نسخ احتياطية محفوظة داخل التطبيق');
         return;
       }
 
-      // 2. عرض قائمة النسخ للمستخدم
       final selectedBackup = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -387,7 +402,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               itemBuilder: (context, index) {
                 final backup = backupsList[index];
                 final date = backup['date'] as DateTime;
-                
+
                 return Card(
                   child: ListTile(
                     leading: Icon(Icons.backup, color: Colors.blue[700]),
@@ -413,7 +428,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
       if (selectedBackup == null || !context.mounted) return;
 
-      // 3. تأكيد الاستعادة
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -447,7 +461,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
       if (confirmed != true || !context.mounted) return;
 
-      // 4. بدء الاستعادة
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -467,18 +480,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
         ),
       );
-      
+
       final success = await BackupService.restoreBackup(
         filePath: selectedBackup['path'],
       );
-      
-      // إغلاق Progress Dialog
+
       if (Navigator.canPop(context)) {
         Navigator.pop(context);
       }
-      
+
       if (success && context.mounted) {
-        // Success Dialog
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -497,7 +508,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  // إعادة تحميل الشاشة الرئيسية
                   Navigator.of(context).popUntil((route) => route.isFirst);
                 },
                 child: const Text('حسناً'),
@@ -505,10 +515,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ],
           ),
         );
-      } else {
-        if (context.mounted) {
-          _showErrorDialog(context, 'فشلت عملية الاستعادة');
-        }
+      } else if (context.mounted) {
+        _showErrorDialog(context, 'فشلت عملية الاستعادة');
       }
     } catch (e) {
       if (Navigator.canPop(context)) {
@@ -520,7 +528,113 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  // ✅ دالة عرض رسالة خطأ
+  // =============================
+  // استعادة من ملف خارجي (FilePicker)
+  // =============================
+  Future<void> _restoreBackupFromFile(BuildContext context) async {
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.warning, color: Colors.orange[700]),
+              const SizedBox(width: 8),
+              const Text('تحذير'),
+            ],
+          ),
+          content: const Text(
+            'سيتم استبدال جميع البيانات الحالية ببيانات ملف النسخة الذي ستختاره.\n\n'
+            'هل أنت متأكد من المتابعة؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('نعم، استعادة'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !context.mounted) return;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              const Text('جاري استعادة البيانات من ملف...'),
+              const SizedBox(height: 8),
+              Text(
+                'من فضلك انتظر',
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      // بدون filePath → يفتح FilePicker من أي مكان في الجهاز
+      final success = await BackupService.restoreBackup();
+
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+
+      if (success && context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.green[700]),
+                const SizedBox(width: 8),
+                const Text('نجح'),
+              ],
+            ),
+            content: const Text(
+              'تم استعادة البيانات من الملف بنجاح!\n'
+              'سيتم إعادة تحميل التطبيق.',
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                },
+                child: const Text('حسناً'),
+              ),
+            ],
+          ),
+        );
+      } else if (context.mounted) {
+        _showErrorDialog(context, 'فشلت عملية الاستعادة أو لم يتم اختيار ملف.');
+      }
+    } catch (e) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+      if (context.mounted) {
+        _showErrorDialog(context, 'خطأ: $e');
+      }
+    }
+  }
+
+  // =============================
+  // رسالة خطأ عامة
+  // =============================
   void _showErrorDialog(BuildContext context, String message) {
     showDialog(
       context: context,

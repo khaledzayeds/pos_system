@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import '../../providers/invoices_provider.dart';
 import '../../providers/products_provider.dart';
 import '../../providers/suppliers_provider.dart';
 import '../../models/invoice.dart';
 import '../../models/invoice_item.dart';
+import '../providers/ledger_provider.dart';
 
 class ReturnPurchaseScreen extends StatefulWidget {
   final Invoice originalInvoice;
   
-  const ReturnPurchaseScreen({Key? key, required this.originalInvoice}) : super(key: key);
+  const ReturnPurchaseScreen({super.key, required this.originalInvoice});
 
   @override
   State<ReturnPurchaseScreen> createState() => _ReturnPurchaseScreenState();
@@ -81,116 +83,105 @@ class _ReturnPurchaseScreenState extends State<ReturnPurchaseScreen> {
     });
   }
 
-  Future<void> _saveReturn({required bool isFullReturn}) async {
+ Future<void> _saveReturn({required bool isFullReturn}) async {
     if (_isSaving) return;
 
-    final invoicesProvider = context.read<InvoicesProvider>();
-    final productsProvider = context.read<ProductsProvider>();
-    final suppliersProvider = context.read<SuppliersProvider>();
+    final invoicesP = context.read<InvoicesProvider>();
+    final productsP = context.read<ProductsProvider>();
+    final ledgerP   = context.read<LedgerProvider>();
 
-    List<Map<String, dynamic>> validItems = [];
+    final List<InvoiceItem> validItems = [];
+    
+    // 🔴 المتغيرات الجديدة لفصل البضاعة عن الخدمات
+    double returnInventoryTotal = 0.0;
+    double returnServiceTotal = 0.0;
+    
+    final String newInvoiceId = const Uuid().v4();
 
-    if (isFullReturn) {
-      for (var item in returnItems) {
-        InvoiceItem originalItem = item['item'];
-        int remainingQty = item['maxQty'];
-        
-        validItems.add({
-          'productId': originalItem.productId,
-          'productName': originalItem.productName,
-          'quantity': remainingQty,
-          'price': originalItem.price,
-          'amount': remainingQty * originalItem.price,
-          'costPrice': originalItem.costPrice,
-        });
+    for (var item in returnItems) {
+      final originalItem = item['item'] as InvoiceItem;
+      int returnQty = isFullReturn ? (item['maxQty'] as int) : (int.tryParse(item['returnQtyController'].text) ?? 0);
+      
+      if (returnQty <= 0) continue;
+
+      if (!isFullReturn && returnQty > (item['maxQty'] as int)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('الكمية المرتجعة لـ "${originalItem.productName}" أكبر من المتاحة (${item['maxQty']})'),
+          backgroundColor: Colors.red,
+        ));
+        return;
       }
-    } else {
-      for (var item in returnItems) {
-        int returnQty = int.tryParse(item['returnQtyController'].text) ?? 0;
-        if (returnQty > 0) {
-          InvoiceItem originalItem = item['item'];
-          
-          if (returnQty > item['maxQty']) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('الكمية المرتجعة لـ "${originalItem.productName}" أكبر من المتاحة (${item['maxQty']})'),
-                backgroundColor: Colors.red,
-              ),
-            );
-            return;
-          }
 
-          validItems.add({
-            'productId': originalItem.productId,
-            'productName': originalItem.productName,
-            'quantity': returnQty,
-            'price': originalItem.price,
-            'amount': returnQty * originalItem.price,
-            'costPrice': originalItem.costPrice,
-          });
-        }
+      final amount = returnQty * originalItem.price;
+      final product = productsP.getProductById(originalItem.productId);
+
+      // 🔴 التفرقة بين المنتج والخدمة
+      if (product != null && product.type == 'service') {
+        returnServiceTotal += amount;
+      } else {
+        returnInventoryTotal += amount;
       }
+
+      validItems.add(InvoiceItem(
+        id: const Uuid().v4(), invoiceId: newInvoiceId, productId: originalItem.productId,
+        productName: originalItem.productName, quantity: returnQty, price: originalItem.price,
+        amount: amount, costPrice: originalItem.costPrice,
+      ));
     }
 
     if (validItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('لا توجد كميات متبقية للمرتجع أو لم تحدد كمية'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد كميات للمرتجع'), backgroundColor: Colors.red));
       return;
     }
 
     setState(() => _isSaving = true);
-
-    final result = await invoicesProvider.saveInvoice(
-      customerId: widget.originalInvoice.customerId,
-      customerName: widget.originalInvoice.customerName ?? '',
-      type: 'شراء-مرتجع',
-      items: validItems,
+    final double returnTotal = returnInventoryTotal + returnServiceTotal;
+    final newInvoiceNo = DateTime.now().millisecondsSinceEpoch % 100000;
+    final newInvoice = Invoice(
+      id: newInvoiceId, invoiceNo: newInvoiceNo, date: DateTime.now(),
+      customerId: widget.originalInvoice.customerId, customerName: widget.originalInvoice.customerName ?? '',
+      type: 'شراء-مرتجع', subtotal: returnTotal, total: returnTotal,
       notes: 'مرتجع من فاتورة رقم ${widget.originalInvoice.invoiceNo}',
     );
 
-    if (result['success']) {
-      // ✅ إرجاع المنتجات من المخزون (لأنها مشتريات)
-      for (var item in validItems) {
-        final product = productsProvider.getProductById(item['productId']);
-        if (product != null) {
-          await productsProvider.updateQuantity(
-            product.id,
-            product.quantity - (item['quantity'] as int), // ✅ نقص من المخزون
-          );
+    try {
+      final result = await invoicesP.addInvoice(newInvoice, validItems);
+
+      if (result['success'] == true) {
+        // ✅ خصم المنتجات المرتجعة من المخزون (للبضاعة فقط)
+        for (var item in validItems) {
+          final product = productsP.getProductById(item.productId);
+          if (product != null && product.type == 'inventory') { // <-- الشرط السحري
+            await productsP.updateQuantity(product.id, product.quantity - item.quantity);
+          }
         }
-      }
 
-      // ✅ تحديث رصيد المورد (المرتجع ينقص الدين)
-      final supplier = suppliersProvider.getSupplierById(widget.originalInvoice.customerId);
-      if (supplier != null) {
-        supplier.balance -= total; // ✅ المرتجع ينقص رصيد المورد
-        await suppliersProvider.updateSupplier(supplier);
-      }
+        // ✅ ترحيل قيد المرتجع المحاسبي
+        bool isCash = widget.originalInvoice.type.contains('نقدي');
+        await ledgerP.postPurchaseReturn(
+          invoiceId: newInvoice.id,
+          invoiceNo: newInvoice.invoiceNo.toString(),
+          totalInventoryPurchasesReturn: returnInventoryTotal,
+          totalServicePurchasesReturn: returnServiceTotal,
+          supplierId: widget.originalInvoice.customerId,
+          isCash: isCash,
+        );
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✓ تم حفظ المرتجع رقم ${result['invoiceNo']} بنجاح'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('✓ تم حفظ المرتجع وتوجيه القيود بنجاح'), backgroundColor: Colors.green,
+          ));
+          Navigator.pop(context);
+        }
+      } else {
+        throw Exception(result['message']);
       }
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message']), backgroundColor: Colors.red),
-        );
-      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
-
-    setState(() => _isSaving = false);
   }
-
   @override
   Widget build(BuildContext context) {
     if (returnItems.isEmpty) {

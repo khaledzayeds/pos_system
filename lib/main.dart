@@ -4,9 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'adapters/accounting_adapters.dart';
+import 'adapters/box_transaction_adapter.dart';
 import 'database/hive_service.dart';
 
-// Adapters
 import 'adapters/product_adapter.dart';
 import 'adapters/customer_adapter.dart';
 import 'adapters/supplier_adapter.dart';
@@ -14,11 +15,11 @@ import 'adapters/invoice_adapter.dart';
 import 'adapters/invoice_item_adapter.dart';
 import 'adapters/payment_adapter.dart';
 import 'adapters/expense_adapter.dart';
+import 'adapters/partner_adapter.dart';
+import 'adapters/asset_adapter.dart';
 
-// Models
 import 'models/payment.dart';
 
-// Providers
 import 'providers/products_provider.dart';
 import 'providers/customers_provider.dart';
 import 'providers/suppliers_provider.dart';
@@ -27,127 +28,133 @@ import 'providers/payments_provider.dart';
 import 'providers/expenses_provider.dart';
 import 'providers/box_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/partners_provider.dart';
+import 'providers/assets_provider.dart';
+import 'providers/ledger_provider.dart';
+
 
 import 'screens/main_navigation_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // ✅ 1. تفعيل Hive
   await Hive.initFlutter();
-  debugPrint('🔵 main: Hive initialized');
-
-  // ✅ 2. احذف الصناديق القديمة (مرة واحدة فقط للتنظيف)
-  // try {
-  //   await Hive.deleteBoxFromDisk('invoices');
-  //   await Hive.deleteBoxFromDisk('invoiceItems');
-  //   debugPrint('🗑️ Old invoices & invoiceItems boxes deleted!');
-  // } catch (e) {
-  //   debugPrint('ℹ️ Boxes deletion info: $e');
-  // }
-
-  // ✅ 3. تسجيل الـ Adapters
-  _registerAllAdapters();
-  debugPrint('✅ main: All adapters registered');
-
-  // ✅ 4. فتح الـ Boxes
+  registerAllAdapters();
   await HiveService.init();
-  debugPrint('✅ main: HiveService initialized');
-
-  runApp(const SalesSystem());
+  runApp(const RestartWidget(child: MeezanApp()));
 }
 
-void _registerAllAdapters() {
-  try {
-    if (!Hive.isAdapterRegistered(0)) {
-      Hive.registerAdapter(ProductAdapter());
-      debugPrint('✅ ProductAdapter registered (typeId: 0)');
-    }
+void registerAllAdapters() {
+  if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(ProductAdapter());
+  if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(CustomerAdapter());
+  if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(InvoiceAdapter());
+  if (!Hive.isAdapterRegistered(3)) Hive.registerAdapter(InvoiceItemAdapter());
+  if (!Hive.isAdapterRegistered(4)) Hive.registerAdapter(SupplierAdapter());
+  if (!Hive.isAdapterRegistered(5)) Hive.registerAdapter(PaymentAdapter());
+  if (!Hive.isAdapterRegistered(7)) Hive.registerAdapter(ExpenseAdapter());
+  if (!Hive.isAdapterRegistered(8)) Hive.registerAdapter(BoxTransactionAdapter());
+  if (!Hive.isAdapterRegistered(10)) Hive.registerAdapter(PartnerAdapter());
+  if (!Hive.isAdapterRegistered(11)) Hive.registerAdapter(AssetAdapter());
 
-    if (!Hive.isAdapterRegistered(1)) {
-      Hive.registerAdapter(CustomerAdapter());
-      debugPrint('✅ CustomerAdapter registered (typeId: 1)');
-    }
+  // المحرك المالي
+  if (!Hive.isAdapterRegistered(20)) Hive.registerAdapter(AccountAdapter());
+  if (!Hive.isAdapterRegistered(21)) Hive.registerAdapter(JournalEntryLineAdapter());
+  if (!Hive.isAdapterRegistered(22)) Hive.registerAdapter(JournalEntryAdapter());
+}
 
-    if (!Hive.isAdapterRegistered(2)) {
-      Hive.registerAdapter(SupplierAdapter());
-      debugPrint('✅ SupplierAdapter registered (typeId: 2)');
-    }
+class RestartWidget extends StatefulWidget {
+  final Widget child;
+  const RestartWidget({required this.child, super.key});
 
-    if (!Hive.isAdapterRegistered(3)) {
-      Hive.registerAdapter(InvoiceAdapter());
-      debugPrint('✅ InvoiceAdapter registered (typeId: 3)');
-    }
+  static void restartApp(BuildContext context) {
+    context.findAncestorStateOfType<_RestartWidgetState>()?.restartApp();
+  }
 
-    if (!Hive.isAdapterRegistered(4)) {
-      Hive.registerAdapter(InvoiceItemAdapter());
-      debugPrint('✅ InvoiceItemAdapter registered (typeId: 4)');
-    }
+  @override
+  State<RestartWidget> createState() => _RestartWidgetState();
+}
 
-    if (!Hive.isAdapterRegistered(5)) {
-      Hive.registerAdapter(PaymentAdapter());
-      debugPrint('✅ PaymentAdapter registered (typeId: 5)');
-    }
+class _RestartWidgetState extends State<RestartWidget> {
+  Key _key = UniqueKey();
 
-    if (!Hive.isAdapterRegistered(6)) {
-      Hive.registerAdapter(ExpenseAdapter());
-      debugPrint('✅ ExpenseAdapter registered (typeId: 6)');
-    }
+  void restartApp() {
+    setState(() => _key = UniqueKey());
+  }
 
-    debugPrint('ℹ️ BoxTransaction uses JSON - no adapter needed');
-  } catch (e) {
-    debugPrint('❌ Error registering adapters: $e');
+  @override
+  Widget build(BuildContext context) {
+    return KeyedSubtree(
+      key: _key,
+      child: widget.child,
+    );
   }
 }
 
-class SalesSystem extends StatelessWidget {
-  const SalesSystem({Key? key}) : super(key: key);
+class MeezanApp extends StatelessWidget {
+  const MeezanApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ProductsProvider()),
-        ChangeNotifierProvider(create: (_) => CustomersProvider()),
-        ChangeNotifierProvider(create: (_) => SuppliersProvider()),
-
-        // ✅ BoxProvider أولاً
-        ChangeNotifierProvider(create: (_) => BoxProvider()),
-
-        // ✅ InvoicesProvider مع ربط BoxProvider
+        // ─── 1. الأساسيات (لا تعتمد على غيرها) ───
+        ChangeNotifierProvider<ProductsProvider>(
+          create: (_) => ProductsProvider(),
+        ),
+        ChangeNotifierProvider<CustomersProvider>(
+          create: (_) => CustomersProvider(),
+        ),
+        ChangeNotifierProvider<SuppliersProvider>(
+          create: (_) => SuppliersProvider(),
+        ),
+        ChangeNotifierProvider<BoxProvider>(
+          create: (_) => BoxProvider(),
+        ),
+        
+        // ─── 2. المعتمدين على الأساسيات ───
         ChangeNotifierProxyProvider<BoxProvider, InvoicesProvider>(
-          create: (ctx) => InvoicesProvider(),
-          update: (ctx, boxProvider, invoicesProvider) {
-            invoicesProvider?.setBoxProvider(boxProvider);
-            return invoicesProvider ?? InvoicesProvider();
+          create: (_) => InvoicesProvider(),
+          update: (_, boxProvider, invoicesProvider) {
+            final inv = invoicesProvider ?? InvoicesProvider();
+            inv.setBoxProvider(boxProvider);
+            return inv;
           },
         ),
 
-        // ✅ ExpensesProvider مع ربط BoxProvider
+        ChangeNotifierProxyProvider<BoxProvider, PartnersProvider>(
+          create: (_) => PartnersProvider()..init(),
+          update: (_, boxProvider, partnersProvider) {
+            final p = partnersProvider ?? (PartnersProvider()..init());
+            p.setBoxProvider(boxProvider);
+            return p;
+          },
+        ),
+
         ChangeNotifierProxyProvider<BoxProvider, ExpensesProvider>(
-          create: (ctx) => ExpensesProvider(),
-          update: (ctx, boxProvider, expensesProvider) {
-            expensesProvider?.setBoxProvider(boxProvider);
-            return expensesProvider ?? ExpensesProvider();
+          create: (_) => ExpensesProvider(),
+          update: (_, boxProvider, expensesProvider) {
+            final e = expensesProvider ?? ExpensesProvider();
+            e.setBoxProvider(boxProvider);
+            return e;
           },
         ),
 
-        ChangeNotifierProvider(
+        // ─── 3. الباقي ───
+        ChangeNotifierProvider<PaymentsProvider>(
           create: (_) => PaymentsProvider(Hive.box<Payment>('payments')),
         ),
-
-        // ✅ SettingsProvider
-        ChangeNotifierProvider(
+        ChangeNotifierProvider<SettingsProvider>(
           create: (_) => SettingsProvider()..loadSettings(),
         ),
+        ChangeNotifierProvider<AssetsProvider>(
+          create: (_) => AssetsProvider()..init(),
+        ),
+        
+ChangeNotifierProvider<LedgerProvider>(
+  create: (_) => LedgerProvider()..init(),
+    ),
       ],
       child: MaterialApp(
-        title: 'Zokaa POS',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.green.shade700),
-          useMaterial3: true,
-          fontFamily: 'Cairo',
-        ),
+        title: 'ميزان',
         debugShowCheckedModeBanner: false,
         locale: const Locale('ar', 'EG'),
         supportedLocales: const [
@@ -159,6 +166,13 @@ class SalesSystem extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.green.shade700,
+          ),
+          useMaterial3: true,
+          fontFamily: 'Cairo',
+        ),
         builder: (context, child) {
           return Directionality(
             textDirection: TextDirection.rtl,

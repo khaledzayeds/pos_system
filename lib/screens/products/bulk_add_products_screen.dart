@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../providers/products_provider.dart';
-import '../../models/product.dart';
 import 'package:uuid/uuid.dart';
+import 'package:audioplayers/audioplayers.dart'; 
+
+import '../../helpers/barcode_scanner_helper.dart';
+import '../../models/product.dart';
+import '../../providers/ledger_provider.dart';
+import '../../providers/products_provider.dart';
 
 class BulkAddProductsScreen extends StatefulWidget {
-  const BulkAddProductsScreen({Key? key}) : super(key: key);
+  const BulkAddProductsScreen({super.key});
 
   @override
   State<BulkAddProductsScreen> createState() => _BulkAddProductsScreenState();
@@ -20,30 +24,31 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
   final _rowCountController = TextEditingController(text: '1');
   bool _isSaving = false;
 
-  // ✅ أعرض الأعمدة ثابتة
+  // أعمدة الجدول للديسكتوب
   static const double colWidth1 = 50.0;   // #
-  static const double colWidth2 = 120.0;  // الباركود
-  static const double colWidth3 = 150.0;  // الاسم
-  static const double colWidth4 = 120.0;  // القسم
-  static const double colWidth5 = 90.0;   // الكمية
-  static const double colWidth6 = 110.0;  // سعر الشراء
-  static const double colWidth7 = 110.0;  // سعر البيع
-  static const double colWidth8 = 110.0;  // سعر الجملة
-  static const double colWidth9 = 90.0;   // الوحدة
+  static const double colWidth2 = 140.0;  // الباركود
+  static const double colWidth3 = 180.0;  // الاسم
+  static const double colWidth4 = 130.0;  // القسم
+  static const double colWidth5 = 100.0;  // الكمية
+  static const double colWidth6 = 120.0;  // سعر الشراء
+  static const double colWidth7 = 120.0;  // سعر البيع
+  static const double colWidth8 = 120.0;  // سعر الجملة
+  static const double colWidth9 = 100.0;  // حاسبة سعر القطعة
   static const double colWidth10 = 100.0; // الحد الأدنى
   static const double colWidth11 = 60.0;  // حذف
 
   @override
   void initState() {
     super.initState();
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 3; i++) {
       _addRow();
     }
 
-    // ✅ ربط السكرول الأفقي
     _dataScrollController.addListener(() {
-      if (_headerScrollController.offset != _dataScrollController.offset) {
-        _headerScrollController.jumpTo(_dataScrollController.offset);
+      if (_headerScrollController.hasClients && _dataScrollController.hasClients) {
+        if (_headerScrollController.offset != _dataScrollController.offset) {
+          _headerScrollController.jumpTo(_dataScrollController.offset);
+        }
       }
     });
   }
@@ -57,7 +62,6 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
       'purchasePrice': TextEditingController(text: '0'),
       'salePrice': TextEditingController(text: '0'),
       'wholesalePrice': TextEditingController(text: '0'),
-      'unit': TextEditingController(),
       'minStock': TextEditingController(text: '5'),
       'focusNodes': {
         'barcode': FocusNode(),
@@ -67,7 +71,6 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
         'purchasePrice': FocusNode(),
         'salePrice': FocusNode(),
         'wholesalePrice': FocusNode(),
-        'unit': FocusNode(),
         'minStock': FocusNode(),
       },
     });
@@ -77,16 +80,16 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
     final count = int.tryParse(_rowCountController.text) ?? 1;
     if (count > 0 && count <= 100) {
       setState(() {
-        for (int i = 0; i < count; i++) {
-          _addRow();
-        }
+        for (int i = 0; i < count; i++) _addRow();
       });
       Future.delayed(const Duration(milliseconds: 100), () {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
       });
     } else {
       _showSnackBar('الرجاء إدخال رقم من 1 إلى 100', Colors.orange);
@@ -96,7 +99,7 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
   void _removeRow(int index) {
     if (_rows.length > 1) {
       setState(() {
-        for (var key in ['barcode', 'name', 'category', 'quantity', 'purchasePrice', 'salePrice', 'wholesalePrice', 'unit', 'minStock']) {
+        for (var key in ['barcode', 'name', 'category', 'quantity', 'purchasePrice', 'salePrice', 'wholesalePrice', 'minStock']) {
           (_rows[index][key] as TextEditingController).dispose();
           (_rows[index]['focusNodes'][key] as FocusNode).dispose();
         }
@@ -110,7 +113,7 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
   @override
   void dispose() {
     for (var row in _rows) {
-      for (var key in ['barcode', 'name', 'category', 'quantity', 'purchasePrice', 'salePrice', 'wholesalePrice', 'unit', 'minStock']) {
+      for (var key in ['barcode', 'name', 'category', 'quantity', 'purchasePrice', 'salePrice', 'wholesalePrice', 'minStock']) {
         (row[key] as TextEditingController).dispose();
         (row['focusNodes'][key] as FocusNode).dispose();
       }
@@ -122,17 +125,12 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
     super.dispose();
   }
 
-  // ✅ دالة مساعدة للـ SnackBar
-  void _showSnackBar(String message, Color color, {SnackBarAction? action}) {
+  void _showSnackBar(String message, Color color) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            Icon(
-              color == Colors.green ? Icons.check_circle : Icons.info_outline,
-              color: Colors.white,
-              size: 20,
-            ),
+            Icon(color == Colors.green ? Icons.check_circle : Icons.info_outline, color: Colors.white, size: 20),
             const SizedBox(width: 12),
             Expanded(child: Text(message)),
           ],
@@ -140,21 +138,73 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 3),
-        action: action,
+      ),
+    );
+  }
+
+  // 🔴 حاسبة سعر القطعة في الكرتونة (ترمي الناتج في سعر الشراء)
+  void _showCartonCalculator(BuildContext context, TextEditingController purchasePriceCtrl) {
+    final totalCtrl = TextEditingController();
+    final countCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.calculate_outlined, color: Color(0xFF7A9BAA)),
+            SizedBox(width: 8),
+            Text('حساب تكلفة القطعة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: totalCtrl,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'سعر الكرتونة الإجمالي (ج.م)', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: countCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'عدد القطع داخل الكرتونة', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+            onPressed: () {
+              final total = double.tryParse(totalCtrl.text) ?? 0;
+              final count = int.tryParse(countCtrl.text) ?? 0;
+              if (total > 0 && count > 0) {
+                final piecePrice = total / count;
+                purchasePriceCtrl.text = piecePrice.toStringAsFixed(2); // ترمي الناتج في الشراء
+              }
+              Navigator.pop(ctx);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8C9DA8), foregroundColor: Colors.white),
+            child: const Text('حساب وإضافة'),
+          ),
+        ],
       ),
     );
   }
 
   Future<void> _saveAll() async {
     final provider = context.read<ProductsProvider>();
+    final ledgerProvider = context.read<LedgerProvider>();
 
     final validRows = _rows.where((row) {
       return (row['name'] as TextEditingController).text.trim().isNotEmpty;
     }).toList();
 
     if (validRows.isEmpty) {
-      _showSnackBar('لا توجد منتجات للحفظ', Colors.orange);
+      _showSnackBar('لا توجد منتجات للحفظ (حقل الاسم مطلوب)', Colors.orange);
       return;
     }
 
@@ -165,20 +215,22 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
 
     for (int i = 0; i < validRows.length; i++) {
       final row = validRows[i];
-      final barcode = (row['barcode'] as TextEditingController).text.trim();
+      String barcode = (row['barcode'] as TextEditingController).text.trim();
+      
+      if (barcode.isEmpty) {
+        barcode = 'MEZ${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}$i';
+      }
       final name = (row['name'] as TextEditingController).text.trim();
 
-      final existingByBarcode = barcode.isNotEmpty
-          ? provider.products.where((p) => p.barcode == barcode).toList()
-          : [];
+      final existingByBarcode = barcode.isNotEmpty ? provider.products.where((p) => p.barcode == barcode).toList() : [];
       final existingByName = provider.products.where((p) => p.name == name).toList();
 
       if (existingByBarcode.isNotEmpty) {
-        errors.add('الصف ${i + 1}: الباركود "$barcode" موجود بالفعل');
+        errors.add('المنتج "${name}": الباركود "$barcode" موجود بالفعل');
         continue;
       }
       if (existingByName.isNotEmpty) {
-        errors.add('الصف ${i + 1}: المنتج "$name" موجود بالفعل');
+        errors.add('المنتج "$name" موجود بالفعل');
         continue;
       }
 
@@ -187,22 +239,27 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
           id: const Uuid().v4(),
           name: name,
           barcode: barcode.isEmpty ? null : barcode,
-          category: (row['category'] as TextEditingController).text.trim().isEmpty
-              ? null
-              : (row['category'] as TextEditingController).text.trim(),
+          category: (row['category'] as TextEditingController).text.trim().isEmpty ? null : (row['category'] as TextEditingController).text.trim(),
           quantity: int.tryParse((row['quantity'] as TextEditingController).text) ?? 0,
           purchasePrice: double.tryParse((row['purchasePrice'] as TextEditingController).text) ?? 0,
           salePrice: double.tryParse((row['salePrice'] as TextEditingController).text) ?? 0,
           wholesalePrice: double.tryParse((row['wholesalePrice'] as TextEditingController).text) ?? 0,
-          unit: (row['unit'] as TextEditingController).text.trim().isEmpty
-              ? null
-              : (row['unit'] as TextEditingController).text.trim(),
+          unit: null, 
           minStock: int.tryParse((row['minStock'] as TextEditingController).text) ?? 5,
         );
+        
         await provider.addProduct(product);
+        
+        if (product.quantity > 0 && product.purchasePrice > 0 && product.type == 'inventory') {
+          await ledgerProvider.postOpeningBalance(
+            referenceId: product.id, accountId: '1020', 
+            amount: product.quantity * product.purchasePrice,
+            note: 'رصيد افتتاحي (إضافة مجمعة): ${product.name}',
+          );
+        }
         successCount++;
       } catch (e) {
-        errors.add('الصف ${i + 1}: خطأ - $e');
+        errors.add('خطأ في "$name": $e');
       }
     }
 
@@ -213,16 +270,13 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
-              Icon(
-                successCount > 0 ? Icons.check_circle : Icons.error_outline,
-                color: successCount > 0 ? Colors.green : Colors.red,
-                size: 28,
-              ),
+              Icon(successCount > 0 ? Icons.check_circle : Icons.error_outline, color: successCount > 0 ? Colors.green : Colors.red, size: 28),
               const SizedBox(width: 12),
-              const Text('نتيجة الحفظ'),
+              const Text('نتيجة الحفظ', style: TextStyle(fontWeight: FontWeight.bold)),
             ],
           ),
           content: SingleChildScrollView(
@@ -230,62 +284,36 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.green[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green[200]!),
+                if (successCount > 0)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.green.shade200)),
+                    child: Row(
+                      children: [
+                        Icon(Icons.check_circle, color: Colors.green.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Text('تم حفظ $successCount منتج بنجاح', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green.shade900)),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle, color: Colors.green[700], size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'تم حفظ $successCount منتج بنجاح',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green[900],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 if (errors.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.red[50],
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red[200]!),
-                    ),
+                    decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.red.shade200)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.error_outline, color: Colors.red[700], size: 20),
+                            Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
                             const SizedBox(width: 8),
-                            Text(
-                              'الأخطاء (${errors.length}):',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.red[900],
-                              ),
-                            ),
+                            Text('الأخطاء (${errors.length}):', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade900)),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        ...errors.take(5).map((e) => Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text('• $e', style: const TextStyle(fontSize: 12)),
-                            )),
-                        if (errors.length > 5)
-                          Text(
-                            '... و ${errors.length - 5} خطأ آخر',
-                            style: TextStyle(fontSize: 12, color: Colors.red[700]),
-                          ),
+                        ...errors.take(5).map((e) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $e', style: const TextStyle(fontSize: 12)))),
+                        if (errors.length > 5) Text('... و ${errors.length - 5} خطأ آخر', style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
                       ],
                     ),
                   ),
@@ -295,20 +323,14 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
           ),
           actions: [
             if (errors.isNotEmpty && successCount == 0)
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('تعديل'),
-              ),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تعديل البيانات', style: TextStyle(color: Color(0xFF546874)))),
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
                 if (successCount > 0) Navigator.pop(context);
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.purple[700],
-                foregroundColor: Colors.white,
-              ),
-              child: Text(successCount > 0 ? 'إغلاق' : 'حسناً'),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8C9DA8), foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+              child: Text(successCount > 0 ? 'إغلاق ومتابعة' : 'حسناً'),
             ),
           ],
         ),
@@ -318,177 +340,244 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 800;
+
     return Scaffold(
+      backgroundColor: const Color(0xFFF3F8FB),
       appBar: AppBar(
-        title: const Text('إدخال منتجات متعددة'),
-        backgroundColor: Colors.purple[700],
-        elevation: 2,
+        title: const Text('إضافة منتجات متعددة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF546874),
+        elevation: 0,
         actions: [
-          // ✅ عداد الصفوف
           Center(
             child: Container(
-              margin: const EdgeInsets.only(left: 8),
+              margin: const EdgeInsets.only(left: 16),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: const Color(0xFF8C9DA8).withOpacity(0.15),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text(
-                '${_rows.length} صف',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
+              child: Text('${_rows.length} منتجات', style: const TextStyle(color: Color(0xFF546874), fontWeight: FontWeight.bold, fontSize: 13)),
             ),
           ),
-          if (!_isSaving)
-            IconButton(
-              icon: const Icon(Icons.save_alt),
-              onPressed: _saveAll,
-              tooltip: 'حفظ الكل',
-            ),
         ],
       ),
       body: Column(
         children: [
-          // 🟣 شريط التعليمات
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.purple.withOpacity(0.1), Colors.purple.withOpacity(0.05)],
+          if (!isMobile) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              color: Colors.white,
+              child: const Row(
+                children: [
+                  Icon(Icons.info_outline, color: Color(0xFF7A9BAA), size: 20),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('املأ البيانات مباشرة كأنك تستخدم شيت إكسيل. اضغط Tab للتنقل السريع.', style: TextStyle(fontSize: 13, color: Color(0xFF546874)))),
+                ],
               ),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.purple[700], size: 20),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'املأ البيانات، الاسم فقط إلزامي. اضغط Tab في آخر خانة لإضافة صف جديد.',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          ),
+            const Divider(height: 1, color: Color(0xFFDCE6EC)),
+            _buildDesktopHeaderRow(),
+          ],
 
-          // 🌟 رأس الجدول الثابت
-          _buildHeaderRow(),
-
-          // 🌟 صفوف البيانات
           Expanded(
-            child: _isSaving ? _buildLoadingIndicator() : _buildDataRows(),
+            child: _isSaving 
+                ? _buildLoadingIndicator() 
+                : isMobile ? _buildMobileCards() : _buildDesktopDataRows(),
           ),
 
-          // 🟢 شريط الأزرار السفلي
-          _buildBottomBar(),
+          _buildBottomBar(isMobile),
         ],
       ),
     );
   }
 
-  // ✅ Loading محسّن
   Widget _buildLoadingIndicator() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.purple[700]!),
-            strokeWidth: 3,
-          ),
+          const CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF8C9DA8)), strokeWidth: 3),
           const SizedBox(height: 16),
-          Text(
-            'جاري حفظ المنتجات...',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.purple[700],
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'الرجاء الانتظار',
-            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-          ),
+          const Text('جاري حفظ المنتجات...', style: TextStyle(fontSize: 16, color: Color(0xFF546874), fontWeight: FontWeight.bold)),
         ],
       ),
     );
   }
 
-  // ✅ صفوف البيانات
-  Widget _buildDataRows() {
+  // ══════════════════════════════════════════════════════════════
+  // Layout الخاص بالموبايل (كروت متتالية مع حل مشكلة العرض)
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildMobileCards() {
     return ListView.builder(
       controller: _scrollController,
+      padding: const EdgeInsets.all(12),
       itemCount: _rows.length,
-      itemBuilder: (context, index) => _buildRow(index),
+      itemBuilder: (context, index) {
+        final row = _rows[index];
+        final isLastRow = index == _rows.length - 1;
+
+        return Card(
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFDCE6EC))),
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(color: const Color(0xFFEAF3F7), borderRadius: BorderRadius.circular(8)),
+                      child: Text('منتج #${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF546874))),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                      onPressed: () => _removeRow(index),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildMobileField(row, 'barcode', 'الباركود (اختياري)', Icons.qr_code),
+                    ),
+                    if (BarcodeScannerHelper.hasCameraScanner) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        decoration: BoxDecoration(color: const Color(0xFF8C9DA8), borderRadius: BorderRadius.circular(12)),
+                        child: IconButton(
+                          icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                          onPressed: () async {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            final code = await BarcodeScannerHelper.scan(context);
+                            if (code != null && context.mounted) {
+                              await Future.delayed(const Duration(milliseconds: 400));
+                              if (context.mounted) {
+                                HapticFeedback.vibrate();
+                                try {
+                                  final player = AudioPlayer();
+                                  await player.play(AssetSource('sounds/beep.mp3'));
+                                } catch (_) {}
+                                (row['barcode'] as TextEditingController).text = code;
+                                (row['focusNodes']['name'] as FocusNode).requestFocus();
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _buildMobileField(row, 'name', 'اسم المنتج *', Icons.inventory_2_outlined, required: true),
+                const SizedBox(height: 12),
+
+                Row(
+                  children: [
+                    Expanded(child: _buildMobileField(row, 'category', 'القسم', Icons.category_outlined)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _buildMobileField(row, 'quantity', 'الكمية الافتتاحية', Icons.numbers, isNumber: true)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // 🔴 الأسعار (تحت بعض عشان الكلام يظهر كامل)
+                _buildMobileField(row, 'purchasePrice', 'سعر الشراء (التكلفة)', Icons.attach_money, isNumber: true),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: _buildMobileField(row, 'salePrice', 'سعر البيع', Icons.sell_outlined, isNumber: true)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _buildMobileField(row, 'wholesalePrice', 'سعر الجملة', Icons.local_offer_outlined, isNumber: true)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // 🔴 حاسبة الكرتونة والحد الأدنى
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showCartonCalculator(context, row['purchasePrice'] as TextEditingController),
+                        icon: const Icon(Icons.calculate_outlined, size: 18),
+                        label: const Text('حاسبة الكرتونة', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF7A9BAA),
+                          side: const BorderSide(color: Color(0xFFDCE6EC)),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: _buildMobileField(row, 'minStock', 'حد النواقص', Icons.warning_amber_rounded, isNumber: true, isLast: isLastRow, index: index)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  // ✅ رأس الجدول
-  Widget _buildHeaderRow() {
-    return Container(
-      height: 55,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.purple.withOpacity(0.12),
-            Colors.purple.withOpacity(0.05),
-          ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-        border: Border(
-          bottom: BorderSide(color: Colors.purple.withOpacity(0.2), width: 1.5),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.purple.withOpacity(0.1),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+  Widget _buildMobileField(Map<String, dynamic> row, String field, String label, IconData icon, {bool required = false, bool isNumber = false, bool isLast = false, int index = 0}) {
+    final controller = row[field] as TextEditingController;
+    final focusNode = row['focusNodes'][field] as FocusNode;
+
+    return TextField(
+      controller: controller, focusNode: focusNode, keyboardType: isNumber ? TextInputType.number : TextInputType.text, textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
+      onSubmitted: (_) {
+        if (isLast && field == 'minStock') {
+          setState(() => _addRow());
+          Future.delayed(const Duration(milliseconds: 100), () {
+            final newRow = _rows[index + 1];
+            (newRow['focusNodes']['barcode'] as FocusNode).requestFocus();
+            if (_scrollController.hasClients) {
+              _scrollController.animateTo(_scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+            }
+          });
+        }
+      },
+      decoration: InputDecoration(
+        labelText: label, prefixIcon: Icon(icon, size: 18, color: const Color(0xFF8C9DA8)), isDense: true, filled: true,
+        fillColor: required ? const Color(0xFFFFF9F9) : const Color(0xFFF8FBFD),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: required ? Colors.red.shade200 : const Color(0xFFDCE6EC))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: required ? Colors.red.shade200 : const Color(0xFFDCE6EC))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF8C9DA8))),
       ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Layout الخاص بالديسكتوب (جدول الإكسيل)
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildDesktopHeaderRow() {
+    return Container(
+      height: 50,
+      decoration: const BoxDecoration(color: Color(0xFFEFF5F8), border: Border(bottom: BorderSide(color: Color(0xFFDCE6EC)))),
       child: Row(
         children: [
-          // العمود الأول الثابت
-          Container(
-            width: colWidth1,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.7),
-              border: Border(right: BorderSide(color: Colors.purple.withOpacity(0.2))),
-            ),
-            child: const Text(
-              '#',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: Colors.purple,
-              ),
-            ),
-          ),
-          // الأعمدة المتحركة
+          Container(width: colWidth1, alignment: Alignment.center, decoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0xFFDCE6EC)))), child: const Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF546874)))),
           Expanded(
             child: SingleChildScrollView(
-              controller: _headerScrollController,
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
+              controller: _headerScrollController, scrollDirection: Axis.horizontal, physics: const NeverScrollableScrollPhysics(),
               child: Row(
                 children: [
-                  _styledHeaderCell('الباركود', colWidth2),
-                  _styledHeaderCell('الاسم *', colWidth3),
-                  _styledHeaderCell('القسم', colWidth4),
-                  _styledHeaderCell('الكمية', colWidth5),
-                  _styledHeaderCell('سعر الشراء', colWidth6),
-                  _styledHeaderCell('سعر البيع', colWidth7),
-                  _styledHeaderCell('سعر الجملة', colWidth8),
-                  _styledHeaderCell('الوحدة', colWidth9),
-                  _styledHeaderCell('الحد الأدنى', colWidth10),
-                  _styledHeaderCell('حذف', colWidth11),
+                  _styledHeaderCell('الباركود', colWidth2), _styledHeaderCell('اسم المنتج *', colWidth3), _styledHeaderCell('القسم', colWidth4),
+                  _styledHeaderCell('الكمية', colWidth5), _styledHeaderCell('سعر الشراء', colWidth6), _styledHeaderCell('سعر البيع', colWidth7),
+                  _styledHeaderCell('سعر الجملة', colWidth8), 
+                  _styledHeaderCell('حاسبة القطعة', colWidth9), // 🔴 تعديل العنوان للديسكتوب
+                  _styledHeaderCell('الحد الأدنى', colWidth10), _styledHeaderCell('إجراء', colWidth11),
                 ],
               ),
             ),
@@ -499,225 +588,140 @@ class _BulkAddProductsScreenState extends State<BulkAddProductsScreen> {
   }
 
   Widget _styledHeaderCell(String text, double width) {
-    return Container(
-      width: width,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.3),
-        border: Border(right: BorderSide(color: Colors.purple.withOpacity(0.1))),
-      ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 13,
-          color: Color(0xFF4A148C),
-        ),
-      ),
-    );
+    return Container(width: width, alignment: Alignment.center, decoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0xFFDCE6EC)))), child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF546874))));
   }
 
-  // ✅ صف البيانات (بدون AnimatedContainer لتحسين الأداء)
-  Widget _buildRow(int index) {
-    final row = _rows[index];
-    final isLastRow = index == _rows.length - 1;
-    final bgColor = index.isEven
-        ? Colors.white
-        : Colors.purple.withOpacity(0.03);
+  Widget _buildDesktopDataRows() {
+    return ListView.builder(
+      controller: _scrollController,
+      itemCount: _rows.length,
+      itemBuilder: (context, index) {
+        final row = _rows[index];
+        final isLastRow = index == _rows.length - 1;
+        final bgColor = index.isEven ? Colors.white : const Color(0xFFF8FBFD);
 
-    return Container(
-      height: 50,
-      color: bgColor,
-      child: Row(
-        children: [
-          // العمود الأول الثابت
-          Container(
-            width: colWidth1,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.grey[50],
-              border: Border(right: BorderSide(color: Colors.grey[300]!)),
-            ),
-            child: Text(
-              '${index + 1}',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-          ),
-          // الأعمدة المتحركة
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _dataScrollController,
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _dataCell(_textField(row, 'barcode', index, false), colWidth2),
-                  _dataCell(_textField(row, 'name', index, false, required: true), colWidth3),
-                  _dataCell(_textField(row, 'category', index, false), colWidth4),
-                  _dataCell(_textField(row, 'quantity', index, true), colWidth5),
-                  _dataCell(_textField(row, 'purchasePrice', index, true), colWidth6),
-                  _dataCell(_textField(row, 'salePrice', index, true), colWidth7),
-                  _dataCell(_textField(row, 'wholesalePrice', index, true), colWidth8),
-                  _dataCell(_textField(row, 'unit', index, false), colWidth9),
-                  _dataCell(_textField(row, 'minStock', index, true, isLast: isLastRow), colWidth10),
-                  _dataCell(
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                      onPressed: () => _removeRow(index),
-                      padding: EdgeInsets.zero,
-                      tooltip: 'حذف الصف',
-                    ),
-                    colWidth11,
+        return Container(
+          height: 52,
+          decoration: BoxDecoration(color: bgColor, border: const Border(bottom: BorderSide(color: Color(0xFFEAF3F7)))),
+          child: Row(
+            children: [
+              Container(width: colWidth1, alignment: Alignment.center, decoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0xFFEAF3F7)))), child: Text('${index + 1}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.blueGrey.shade400))),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _dataScrollController, scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _dataCell(_desktopTextField(row, 'barcode', index, false), colWidth2),
+                      _dataCell(_desktopTextField(row, 'name', index, false, required: true), colWidth3),
+                      _dataCell(_desktopTextField(row, 'category', index, false), colWidth4),
+                      _dataCell(_desktopTextField(row, 'quantity', index, true), colWidth5),
+                      _dataCell(_desktopTextField(row, 'purchasePrice', index, true), colWidth6),
+                      _dataCell(_desktopTextField(row, 'salePrice', index, true), colWidth7),
+                      _dataCell(_desktopTextField(row, 'wholesalePrice', index, true), colWidth8),
+                      // 🔴 زرار حاسبة القطعة في الديسكتوب
+                      _dataCell(
+                        IconButton(
+                          tooltip: 'حساب تكلفة القطعة من الكرتونة',
+                          icon: const Icon(Icons.calculate_outlined, color: Color(0xFF7A9BAA)),
+                          onPressed: () => _showCartonCalculator(context, row['purchasePrice'] as TextEditingController),
+                        ),
+                        colWidth9,
+                      ),
+                      _dataCell(_desktopTextField(row, 'minStock', index, true, isLast: isLastRow), colWidth10),
+                      _dataCell(IconButton(icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade300), onPressed: () => _removeRow(index), tooltip: 'حذف الصف'), colWidth11),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _dataCell(Widget child, double width) {
-    return Container(
-      width: width,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: child,
-    );
+    return Container(width: width, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6), child: child);
   }
 
-  Widget _textField(
-    Map<String, dynamic> row,
-    String field,
-    int rowIndex,
-    bool isNumber, {
-    bool required = false,
-    bool isLast = false,
-  }) {
+  Widget _desktopTextField(Map<String, dynamic> row, String field, int rowIndex, bool isNumber, {bool required = false, bool isLast = false}) {
     final controller = row[field] as TextEditingController;
     final focusNode = row['focusNodes'][field] as FocusNode;
 
     return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
-      style: const TextStyle(fontSize: 13),
-      textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
+      controller: controller, focusNode: focusNode, keyboardType: isNumber ? TextInputType.number : TextInputType.text, style: const TextStyle(fontSize: 13), textAlign: isNumber ? TextAlign.center : TextAlign.start, textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
       onSubmitted: (_) {
         if (isLast && field == 'minStock') {
           setState(() => _addRow());
           Future.delayed(const Duration(milliseconds: 100), () {
             final newRow = _rows[rowIndex + 1];
             (newRow['focusNodes']['barcode'] as FocusNode).requestFocus();
-            _scrollController.animateTo(
-              _scrollController.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-            );
+            if (_scrollController.hasClients) {
+              _scrollController.animateTo(_scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+            }
           });
         }
       },
       decoration: InputDecoration(
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: Colors.grey[300]!),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: Colors.purple[700]!, width: 2),
-        ),
-        filled: true,
-        fillColor: required ? Colors.purple[50] : Colors.white,
-        // ✅ علامة النجمة للحقول المطلوبة
-        suffixIcon: required
-            ? Icon(Icons.star, size: 10, color: Colors.red[300])
-            : null,
+        isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: required ? Colors.red.shade100 : Colors.transparent)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: Color(0xFF8C9DA8), width: 1.5)),
+        filled: true, fillColor: required ? const Color(0xFFFFF9F9) : Colors.white,
       ),
     );
   }
 
-  // ✅ شريط الأزرار السفلي
-  Widget _buildBottomBar() {
+  // ══════════════════════════════════════════════════════════════
+  // شريط الحفظ السفلي
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildBottomBar(bool isMobile) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          )
-        ],
-      ),
-      child: Row(
-        children: [
-          // حقل العدد
-          SizedBox(
-            width: 70,
-            child: TextField(
-              controller: _rowCountController,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: Colors.purple[300]!),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: Colors.purple[700]!, width: 2),
-                ),
-                hintText: 'عدد',
-                hintStyle: TextStyle(color: Colors.grey[400]),
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(3),
-              ],
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
+      decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))]),
+      child: isMobile 
+      ? Row( 
+          children: [
+            OutlinedButton(
+              onPressed: _addMultipleRows,
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: const Icon(Icons.add, color: Color(0xFF546874)),
             ),
-          ),
-          const SizedBox(width: 12),
-          // زر إضافة صفوف
-          ElevatedButton.icon(
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('إضافة'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.purple[700],
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.save_rounded, size: 20),
+                label: const Text('حفظ الكل', style: TextStyle(fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8C9DA8), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), elevation: 0),
+                onPressed: _isSaving ? null : _saveAll,
               ),
             ),
-            onPressed: _addMultipleRows,
-          ),
-          const Spacer(),
-          // زر حفظ الكل
-          ElevatedButton.icon(
-            icon: const Icon(Icons.save_rounded, size: 20),
-            label: const Text('حفظ الكل'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green[700],
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+          ],
+        )
+      : Row( 
+          children: [
+            SizedBox(
+              width: 70,
+              child: TextField(
+                controller: _rowCountController, keyboardType: TextInputType.number, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold),
+                decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFDCE6EC))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFDCE6EC))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF8C9DA8)))),
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
               ),
-              elevation: 2,
             ),
-            onPressed: _isSaving ? null : _saveAll,
-          ),
-        ],
-      ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.add, size: 18), label: const Text('إضافة صفوف'),
+              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF546874), side: const BorderSide(color: Color(0xFFDCE6EC)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+              onPressed: _addMultipleRows,
+            ),
+            const Spacer(),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.save_rounded, size: 20), label: const Text('حفظ الكل', style: TextStyle(fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8C9DA8), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), elevation: 0),
+              onPressed: _isSaving ? null : _saveAll,
+            ),
+          ],
+        ),
     );
   }
 }

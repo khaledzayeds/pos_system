@@ -1,7 +1,11 @@
 // lib/screens/finance/add_expense_screen.dart
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+import '../../models/expense.dart';
 import '../../providers/expenses_provider.dart';
+import '../../providers/ledger_provider.dart';
 
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key});
@@ -65,7 +69,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField(
-                value: _category,
+                initialValue: _category,
                 decoration: const InputDecoration(
                   labelText: 'الفئة',
                   border: OutlineInputBorder(),
@@ -132,41 +136,51 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // دالة حفظ المصروفات (مربوطة بالمحرك المالي)
+  // ══════════════════════════════════════════════════════════════
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-
     setState(() => _saving = true);
 
     try {
       final amount = double.parse(_amountCtrl.text);
-      final expensesProvider = context.read<ExpensesProvider>();
+      final String expenseId = const Uuid().v4();
 
-      await expensesProvider.addExpense(
+      // 1. حفظ المصروف في قاعدة البيانات مباشرة (عشان نتجنب أي تعقيد في الـ Provider القديم)
+      final newExpense = Expense(
+        id: expenseId,
         date: _date,
         category: _category,
         amount: amount,
         note: _noteCtrl.text.isEmpty ? null : _noteCtrl.text,
       );
+      await Hive.box<Expense>('expenses').put(expenseId, newExpense);
 
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حفظ المصروف')),
+      // 2. ترحيل القيد للمحرك المالي
+      await context.read<LedgerProvider>().postExpense(
+        expenseId: expenseId,
+        amount: amount,
+        category: _category,
+        date: _date,
       );
 
-      Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('✓ تم حفظ المصروف وتوجيه القيد بنجاح'), backgroundColor: Colors.green),
+      );
+
+      Future.delayed(const Duration(milliseconds: 500), () {
         if (mounted) Navigator.pop(context);
       });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ: $e')),
+          SnackBar(content: Text('❌ خطأ: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 

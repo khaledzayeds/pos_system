@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/invoices_provider.dart';
 
 class DetailedProfitAnalysisScreen extends StatefulWidget {
-  const DetailedProfitAnalysisScreen({Key? key}) : super(key: key);
+  const DetailedProfitAnalysisScreen({super.key});
 
   @override
   State<DetailedProfitAnalysisScreen> createState() =>
@@ -525,7 +525,7 @@ class _DetailedProfitAnalysisScreenState
                 ],
               ),
             );
-          }).toList(),
+          }),
         ],
       ),
     );

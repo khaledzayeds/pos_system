@@ -5,7 +5,7 @@ import '../../providers/suppliers_provider.dart';
 import '../../models/invoice.dart';
 
 class PurchasesReportScreen extends StatefulWidget {
-  const PurchasesReportScreen({Key? key}) : super(key: key);
+  const PurchasesReportScreen({super.key});
 
   @override
   State<PurchasesReportScreen> createState() => _PurchasesReportScreenState();

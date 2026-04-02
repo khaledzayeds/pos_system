@@ -1,27 +1,65 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:file_picker/file_picker.dart';
 
-import 'package:zokaa_pos/models/product.dart';
-import 'package:zokaa_pos/models/customer.dart';
-import 'package:zokaa_pos/models/supplier.dart';
-import 'package:zokaa_pos/models/invoice.dart';
-import 'package:zokaa_pos/models/expense.dart';
-// تأكد من استيراد InvoiceItem إذا كان لديك موديل منفصل له
-// import 'package:zokaa_pos/models/invoice_item.dart';
+import '../models/product.dart';
+import '../models/customer.dart';
+import '../models/supplier.dart';
+import '../models/invoice.dart';
+import '../models/expense.dart';
+import '../models/asset.dart';
+import '../models/payment.dart';
+import '../models/partner.dart';
+import '../models/invoice_item.dart';
+import '../models/accounting_models.dart'; 
 
 class BackupService {
-  // =============================
-  // إنشاء النسخة الاحتياطية
-  // =============================
+  static const List<String> boxNames = [
+    'products',
+    'customers',
+    'suppliers',
+    'invoices',
+    'invoiceitems',
+    'expenses',
+    'box',
+    'partners',
+    'partnercapitallog',
+    'payments',
+    'assets',
+    'settings',
+    'accounts',         
+    'journal_entries',  
+  ];
+
+  static Future<Box> _getBoxSafe(String boxName) async {
+    if (Hive.isBoxOpen(boxName)) {
+      switch (boxName) {
+        case 'accounts': return Hive.box<Account>(boxName);
+        case 'journal_entries': return Hive.box<JournalEntry>(boxName);
+        case 'assets': return Hive.box<Asset>(boxName);
+        case 'payments': return Hive.box<Payment>(boxName);
+        case 'expenses': return Hive.box<Expense>(boxName);
+        default: return Hive.box(boxName);
+      }
+    } else {
+      switch (boxName) {
+        case 'accounts': return await Hive.openBox<Account>(boxName);
+        case 'journal_entries': return await Hive.openBox<JournalEntry>(boxName);
+        case 'assets': return await Hive.openBox<Asset>(boxName);
+        case 'payments': return await Hive.openBox<Payment>(boxName);
+        case 'expenses': return await Hive.openBox<Expense>(boxName);
+        default: return await Hive.openBox(boxName);
+      }
+    }
+  }
+
   static Future<String?> createBackup() async {
     try {
-      print('🔵 [Backup] بدء عملية النسخ الاحتياطي...');
-
       final appDir = await getApplicationDocumentsDirectory();
       final backupDir = Directory('${appDir.path}/backups');
 
@@ -31,441 +69,241 @@ class BackupService {
 
       final backupData = <String, dynamic>{
         'timestamp': DateTime.now().toIso8601String(),
-        'version': '1.0',
+        'app': 'Meezan',
+        'version': '2.1',
       };
-
-      final boxNames = [
-        'products',
-        'customers',
-        'suppliers',
-        'invoices',
-        'invoiceitems',
-        'expenses',
-        'expense_categories',
-        'box',
-      ];
 
       for (final boxName in boxNames) {
         try {
-          Box box;
-          if (Hive.isBoxOpen(boxName)) {
-            box = Hive.box(boxName);
-          } else {
-            // محاولة فتح الصندوق إذا كان مغلقاً (للحماية)
-            box = await Hive.openBox(boxName);
+          final box = await _getBoxSafe(boxName);
+          final items = <dynamic>[];
+
+          for (final key in box.keys) {
+            final value = box.get(key);
+            final serialized = _serializeObject(value, key.toString());
+            if (serialized != null) items.add(serialized);
           }
 
-          final convertedData = _convertBoxToSerializable(box);
-          backupData[boxName] = convertedData;
-
-          int count = 0;
-          if (convertedData is List) count = convertedData.length;
-          if (convertedData is Map) count = convertedData.length;
-          print('✅ [Backup] $boxName: $count items');
+          backupData[boxName] = items;
         } catch (e) {
-          print('⚠️ [Backup] خطأ في أو تخطي $boxName: $e');
+          debugPrint('Backup error in $boxName: $e');
           backupData[boxName] = [];
         }
       }
 
-      final jsonString = jsonEncode(backupData);
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final backupFile =
-          File('${backupDir.path}/prosto_backup_$timestamp.json');
+      final backupFile = File('${backupDir.path}/meezan_backup_$timestamp.json');
+      await backupFile.writeAsString(jsonEncode(backupData), encoding: utf8);
 
-      await backupFile.writeAsString(jsonString, encoding: utf8);
-      print('✅ [Backup] تم حفظ النسخة بنجاح! ${backupFile.path}');
       return backupFile.path;
-    } catch (e, stackTrace) {
-      print('❌ [Backup] خطأ: $e');
-      print('❌ [Backup] Stack: $stackTrace');
+    } catch (e) {
+      debugPrint('createBackup error: $e');
       return null;
     }
   }
 
-  static dynamic _convertBoxToSerializable(Box box) {
-    final items = [];
-    for (var value in box.values) {
-      try {
-        final item = _serializeObject(value);
-        items.add(item);
-      } catch (e) {
-        print('⚠️ [Serialize] Skip item: $e');
-        items.add({'error': e.toString()});
-      }
-    }
-    return items;
-  }
-
-  static dynamic _serializeObject(dynamic obj) {
-    try {
-      if (obj is String ||
-          obj is num ||
-          obj is bool ||
-          obj is DateTime ||
-          obj is Map) {
-        if (obj is DateTime) return obj.toIso8601String();
-        if (obj is DateTime?) return obj?.toIso8601String();
-        return obj;
-      }
-
-      if (obj is Product) {
-        return {
-          'id': obj.id,
-          'name': obj.name,
-          'barcode': obj.barcode,
-          'category': obj.category,
-          'quantity': obj.quantity,
-          'purchasePrice': obj.purchasePrice,
-          'salePrice': obj.salePrice,
-          'wholesalePrice': obj.wholesalePrice,
-          'unit': obj.unit,
-          'minStock': obj.minStock,
-          'notes': obj.notes,
-          'createdAt': obj.createdAt?.toIso8601String(),
-          'updatedAt': obj.updatedAt?.toIso8601String(),
-        };
-      } else if (obj is Customer) {
-        return {
-          'id': obj.id,
-          'name': obj.name,
-          'phone': obj.phone,
-          'email': obj.email,
-          'address': obj.address,
-          'balance': obj.balance,
-          'notes': obj.notes,
-          'createdAt': obj.createdAt.toIso8601String(),
-          'updatedAt': obj.updatedAt?.toIso8601String(),
-        };
-      } else if (obj is Supplier) {
-        return {
-          'id': obj.id,
-          'name': obj.name,
-          'phone': obj.phone,
-          'email': obj.email,
-          'address': obj.address,
-          'balance': obj.balance,
-          'notes': obj.notes,
-          'createdAt': obj.createdAt.toIso8601String(),
-          'updatedAt': obj.updatedAt?.toIso8601String(),
-        };
-      } else if (obj is Invoice) {
-        return {
-          'id': obj.id,
-          'invoiceNo': obj.invoiceNo,
-          'date': obj.date.toIso8601String(),
-          'customerId': obj.customerId,
-          'customerName': obj.customerName,
-          'type': obj.type,
-          'subtotal': obj.subtotal,
-          'discount': obj.discount,
-          'tax': obj.tax,
-          'total': obj.total,
-          'notes': obj.notes,
-          'createdAt': obj.createdAt.toIso8601String(),
-        };
-      } else if (obj is Expense) {
-        return {
-          'id': obj.id,
-          'date': obj.date?.toIso8601String(),
-          'category': obj.category,
-          'amount': obj.amount,
-          'note': obj.note,
-        };
-      }
-      // يمكنك إضافة InvoiceItem هنا إذا كان له كلاس منفصل
-
-      return obj.toString();
-    } catch (e) {
-      print('⚠️ [SerializeObject] Error: $e');
-      return {'error': e.toString()};
-    }
-  }
-
-  // =============================
-  // استعادة النسخة الاحتياطية
-  // =============================
   static Future<bool> restoreBackup({String? filePath}) async {
     try {
-      print('🔵 [Restore] بدء عملية الاستعادة...');
+      String? path = filePath;
 
-      String? backupFilePath = filePath;
-
-      // لو مفيش مسار → افتح FilePicker
-      if (backupFilePath == null) {
+      if (path == null) {
         final result = await FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['json'],
           dialogTitle: 'اختر ملف النسخة الاحتياطية',
         );
-
-        if (result == null || result.files.single.path == null) {
-          print('❌ [Restore] لم يتم اختيار ملف');
-          return false;
-        }
-
-        backupFilePath = result.files.single.path!;
+        if (result == null || result.files.single.path == null) return false;
+        path = result.files.single.path!;
       }
 
-      print('📂 [Restore] الملف: $backupFilePath');
+      final backupFile = File(path);
+      if (!backupFile.existsSync()) return false;
 
-      final backupFile = File(backupFilePath);
-      if (!backupFile.existsSync()) {
-        print('❌ [Restore] الملف غير موجود');
-        return false;
-      }
+      final fileContent = await backupFile.readAsString();
+      final backupData = jsonDecode(fileContent);
 
-      print('🔵 [Restore] قراءة الملف...');
-      final jsonString = await backupFile.readAsString();
-      final backupData = jsonDecode(jsonString) as Map;
-      print('✅ [Restore] تم قراءة الملف بنجاح');
+      if (backupData is! Map) return false;
 
-      final boxNames = [
-        'products',
-        'customers',
-        'suppliers',
-        'invoices',
-        'invoiceitems',
-        'expenses',
-        'expense_categories',
-        'box',
-      ];
-
-      // مسح البيانات القديمة
-      print('🔵 [Restore] مسح البيانات القديمة...');
+      // مسح الصناديق
       for (final boxName in boxNames) {
         try {
-          Box box;
-          if (Hive.isBoxOpen(boxName)) {
-            box = Hive.box(boxName);
-          } else {
-             // نفتح الصندوق للتأكد من القدرة على مسحه
-             box = await Hive.openBox(boxName);
-          }
+          final box = await _getBoxSafe(boxName);
           await box.clear();
-          print('✅ [Restore] تم مسح $boxName');
         } catch (e) {
-          print('⚠️ [Restore] خطأ في مسح $boxName: $e');
+          debugPrint('Clear error in $boxName: $e');
         }
       }
 
-      // استعادة البيانات مع تحويل Map إلى موديل
-      print('🔵 [Restore] استعادة البيانات...');
+      // استعادة البيانات
       for (final entry in backupData.entries) {
-        final boxName = entry.key;
-        if (boxName == 'timestamp' || boxName == 'version') continue;
+        final boxName = entry.key.toString();
+        if (!boxNames.contains(boxName)) continue;
 
         try {
-          // التأكد من فتح الصندوق
-          Box box;
-          if (Hive.isBoxOpen(boxName)) {
-             box = Hive.box(boxName);
-          } else {
-             box = await Hive.openBox(boxName);
-          }
-
+          final box = await _getBoxSafe(boxName);
           final data = entry.value;
+          if (data is! List) continue;
 
-          // customers
-          if (boxName == 'customers' && data is List) {
-            for (final item in data) {
-              if (item is Map) {
-                final customer = Customer(
-                  id: (item['id'] as String).trim(), // Trim ID
-                  name: item['name'] as String? ?? '',
-                  phone: item['phone'] as String?,
-                  email: item['email'] as String?,
-                  address: item['address'] as String?,
-                  balance: (item['balance'] as num?)?.toDouble() ?? 0.0,
-                  notes: item['notes'] as String?,
-                  createdAt: DateTime.tryParse(item['createdAt'] ?? '') ??
-                      DateTime.now(),
-                  updatedAt: item['updatedAt'] != null
-                      ? DateTime.tryParse(item['updatedAt'])
-                      : null,
-                );
-                await box.put(customer.id, customer);
-              }
-            }
-
-          // suppliers
-          } else if (boxName == 'suppliers' && data is List) {
-            for (final item in data) {
-              if (item is Map) {
-                final supplier = Supplier(
-                  id: (item['id'] as String).trim(),
-                  name: item['name'] as String? ?? '',
-                  phone: item['phone'] as String?,
-                  email: item['email'] as String?,
-                  address: item['address'] as String?,
-                  balance: (item['balance'] as num?)?.toDouble() ?? 0.0,
-                  notes: item['notes'] as String?,
-                  createdAt: DateTime.tryParse(item['createdAt'] ?? '') ??
-                      DateTime.now(),
-                  updatedAt: item['updatedAt'] != null
-                      ? DateTime.tryParse(item['updatedAt'])
-                      : null,
-                );
-                await box.put(supplier.id, supplier);
-              }
-            }
-
-          // products
-          } else if (boxName == 'products' && data is List) {
-            for (final item in data) {
-              if (item is Map) {
-                final product = Product(
-                  id: (item['id'] as String).trim(),
-                  name: item['name'] as String? ?? '',
-                  barcode: item['barcode'] as String? ?? '',
-                  category: item['category'] as String? ?? '',
-                  quantity: (item['quantity'] as num?)?.toInt() ?? 0,
-                  purchasePrice:
-                      (item['purchasePrice'] as num?)?.toDouble() ?? 0.0,
-                  salePrice: (item['salePrice'] as num?)?.toDouble() ?? 0.0,
-                  wholesalePrice:
-                      (item['wholesalePrice'] as num?)?.toDouble() ?? 0.0,
-                  unit: item['unit'] as String?,
-                  minStock: (item['minStock'] as num?)?.toInt() ?? 0,
-                  notes: item['notes'] as String?,
-                  createdAt: item['createdAt'] != null
-                      ? DateTime.tryParse(item['createdAt'])
-                      : null,
-                  updatedAt: item['updatedAt'] != null
-                      ? DateTime.tryParse(item['updatedAt'])
-                      : null,
-                );
-                await box.put(product.id, product);
-              }
-            }
-
-          // invoices
-          } else if (boxName == 'invoices' && data is List) {
-            for (final item in data) {
-              if (item is Map) {
-                final invoice = Invoice(
-                  id: (item['id'] as String).trim(),
-                  invoiceNo: item['invoiceNo'], // تأكد من النوع (int/String) حسب الموديل
-                  date: DateTime.tryParse(item['date']) ?? DateTime.now(),
-                  customerId: (item['customerId'] as String? ?? '').trim(), // Trim
-                  customerName: item['customerName'] as String?,
-                  type: item['type'] as String? ?? '',
-                  subtotal: (item['subtotal'] as num?)?.toDouble() ?? 0.0,
-                  discount: (item['discount'] as num?)?.toDouble() ?? 0.0,
-                  tax: (item['tax'] as num?)?.toDouble() ?? 0.0,
-                  total: (item['total'] as num?)?.toDouble() ?? 0.0,
-                  notes: item['notes'] as String?,
-                  createdAt: DateTime.tryParse(item['createdAt'] ?? '') ??
-                      DateTime.now(),
-                );
-                await box.put(invoice.id, invoice);
-              }
-            }
-
-          // expenses
-          } else if (boxName == 'expenses' && data is List) {
-            for (final item in data) {
-              if (item is Map) {
-                final expense = Expense(
-                  id: (item['id'] as String).trim(),
-                  date: item['date'] != null
-                      ? DateTime.tryParse(item['date']) ?? DateTime.now()
-                      : DateTime.now(),
-                  category: item['category'] as String? ?? '',
-                  amount: (item['amount'] as num?)?.toDouble() ?? 0.0,
-                  note: item['note'] as String?,
-                );
-                await box.put(expense.id, expense);
-              }
-            }
-
-          // باقي الصناديق (invoiceitems, box, expense_categories, ...)
-          // يفضل أيضاً تحويلها لموديلات إذا أمكن، وإلا تحفظ كما هي
-          } else {
-            if (data is List) {
-              for (int i = 0; i < data.length; i++) {
-                await box.put(i, data[i]);
-              }
-            } else if (data is Map) {
-              for (final item in (data as Map).entries) {
-                await box.put(item.key, item.value);
-              }
-            }
+          for (final rawItem in data) {
+            if (rawItem is! Map) continue;
+            await _restoreItem(box, boxName, Map<String, dynamic>.from(rawItem));
           }
-
-          int count = 0;
-          if (data is List) count = data.length;
-          if (data is Map) count = (data as Map).length;
-          print('✅ [Restore] استعادة $boxName: $count items');
+          await box.flush();
         } catch (e) {
-          print('⚠️ [Restore] خطأ في استعادة $boxName: $e');
+          debugPrint('Restore error in $boxName: $e');
         }
       }
-
-      print('✅ [Restore] اكتملت الاستعادة بنجاح!');
       return true;
-    } catch (e, stackTrace) {
-      print('❌ [Restore] خطأ: $e');
-      print('❌ [Restore] Stack: $stackTrace');
+    } catch (e) {
+      debugPrint('restoreBackup error: $e');
       return false;
     }
   }
 
-  // ... باقي الدوال (getBackupsListWithDetails, shareBackup) كما هي ...
-  // =============================
-  // قائمة النسخ الداخلية
-  // =============================
   static Future<List<Map<String, dynamic>>> getBackupsListWithDetails() async {
     try {
       final appDir = await getApplicationDocumentsDirectory();
       final backupDir = Directory('${appDir.path}/backups');
+      if (!backupDir.existsSync()) return [];
 
-      if (!backupDir.existsSync()) {
-        return [];
-      }
+      final files = backupDir.listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
+        ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
 
-      final files = backupDir
-          .listSync()
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.json'))
-          .toList();
-
-      files.sort(
-          (a, b) => b.statSync().modified.compareTo(a.statSync().modified));
-
-      final backupsList = <Map<String, dynamic>>[];
-
-      for (var file in files) {
-        try {
-          final stat = file.statSync();
-          final size = (stat.size / 1024).toStringAsFixed(2);
-          final date = stat.modified;
-          backupsList.add({
-            'path': file.path,
-            'name': file.path.split('/').last.split('\\').last,
-            'date': date,
-            'size': size,
-          });
-        } catch (e) {
-          print('⚠️ Error reading backup file: $e');
-        }
-      }
-
-      return backupsList;
+      return files.map((file) {
+        final stat = file.statSync();
+        return <String, dynamic>{
+          'path': file.path,
+          'name': file.path.split(Platform.pathSeparator).last,
+          'date': stat.modified,
+          'size': (stat.size / 1024).toStringAsFixed(2),
+        };
+      }).toList();
     } catch (e) {
-      print('❌ [BackupsList] خطأ: $e');
       return [];
     }
   }
 
   static Future<void> shareBackup(String filePath) async {
     try {
-      await Share.shareXFiles(
-        [XFile(filePath)],
-        text: 'نسخة احتياطية من تطبيق الفواتير',
-      );
+      final file = File(filePath);
+      if (!file.existsSync()) return;
+      await Share.shareXFiles([XFile(filePath, mimeType: 'application/json', name: file.path.split(Platform.pathSeparator).last)], subject: 'نسخة احتياطية - Meezan');
     } catch (e) {
-      print('❌ [Share] خطأ: $e');
+      debugPrint('Share error: $e');
+    }
+  }
+
+  static dynamic _serializeObject(dynamic obj, String key) {
+    if (obj == null) return null;
+
+    if (obj is String || obj is num || obj is bool) return { 'key': key, '_raw': obj };
+    if (obj is DateTime) return { 'key': key, '_dateTime': obj.toIso8601String() };
+
+    if (obj is Account) {
+      return {
+        'key': key, 'id': obj.id, 'name': obj.name, 'type': obj.type, 'isSystem': obj.isSystem, // <-- تم التعديل هنا
+      };
+    }
+    if (obj is JournalEntry) {
+      return {
+        'key': key, 'id': obj.id, 'date': obj.date.toIso8601String(),
+        'referenceType': obj.referenceType, 'referenceId': obj.referenceId, 'description': obj.description,
+        'lines': obj.lines.map((l) => { 'accountId': l.accountId, 'debit': l.debit, 'credit': l.credit, 'partyId': l.partyId, 'note': l.note }).toList(),
+      };
+    }
+
+    if (obj is Product) {
+      return { 'key': key, 'id': obj.id, 'name': obj.name, 'barcode': obj.barcode, 'category': obj.category, 'quantity': obj.quantity, 'purchasePrice': obj.purchasePrice, 'salePrice': obj.salePrice, 'wholesalePrice': obj.wholesalePrice, 'unit': obj.unit, 'minStock': obj.minStock, 'notes': obj.notes, 'createdAt': obj.createdAt?.toIso8601String(), 'updatedAt': obj.updatedAt?.toIso8601String() };
+    }
+    if (obj is Customer) {
+      return { 'key': key, 'id': obj.id, 'name': obj.name, 'phone': obj.phone, 'email': obj.email, 'address': obj.address, 'balance': obj.balance, 'notes': obj.notes, 'createdAt': obj.createdAt.toIso8601String(), 'updatedAt': obj.updatedAt?.toIso8601String() };
+    }
+    if (obj is Supplier) {
+      return { 'key': key, 'id': obj.id, 'name': obj.name, 'phone': obj.phone, 'email': obj.email, 'address': obj.address, 'balance': obj.balance, 'notes': obj.notes, 'createdAt': obj.createdAt.toIso8601String(), 'updatedAt': obj.updatedAt?.toIso8601String() };
+    }
+    if (obj is Invoice) {
+      return { 'key': key, 'id': obj.id, 'invoiceNo': obj.invoiceNo, 'date': obj.date.toIso8601String(), 'customerId': obj.customerId, 'customerName': obj.customerName, 'type': obj.type, 'subtotal': obj.subtotal, 'discount': obj.discount, 'tax': obj.tax, 'total': obj.total, 'notes': obj.notes, 'createdAt': obj.createdAt.toIso8601String() };
+    }
+    if (obj is InvoiceItem) {
+      return { 'key': key, 'id': obj.id, 'invoiceId': obj.invoiceId, 'productId': obj.productId, 'productName': obj.productName, 'quantity': obj.quantity, 'price': obj.price, 'amount': obj.amount, 'costPrice': obj.costPrice, 'description': obj.description };
+    }
+    if (obj is Expense) {
+      return { 'key': key, 'id': obj.id, 'date': obj.date.toIso8601String(), 'category': obj.category, 'amount': obj.amount, 'note': obj.note };
+    }
+    if (obj is Payment) {
+      return { 'key': key, 'id': obj.id, 'date': obj.date.toIso8601String(), 'type': obj.type, 'partyType': obj.partyType, 'partyId': obj.partyId, 'method': obj.method, 'amount': obj.amount, 'note': obj.note, 'invoiceId': obj.invoiceId };
+    }
+    if (obj is Asset) {
+      return { 'key': key, 'id': obj.id, 'name': obj.name, 'cost': obj.cost, 'usefulLifeMonths': obj.usefulLifeMonths, 'purchaseDate': obj.purchaseDate.toIso8601String(), 'notes': obj.notes, 'category': obj.category };
+    }
+    if (obj is Partner) { return { 'key': key, ...obj.toJson() }; }
+    if (obj is Map) { final map = <String, dynamic>{}; obj.forEach((k, v) { map[k.toString()] = _serializeNested(v); }); if (!map.containsKey('key')) { map['key'] = key; } return map; }
+    if (obj is List) { return { 'key': key, '_list': obj.map(_serializeNested).toList() }; }
+
+    return { 'key': key, '_raw': obj.toString() };
+  }
+
+  static dynamic _serializeNested(dynamic value) {
+    if (value == null) return null;
+    if (value is String || value is num || value is bool) return value;
+    if (value is DateTime) return value.toIso8601String();
+    if (value is Map) { final map = <String, dynamic>{}; value.forEach((k, v) { map[k.toString()] = _serializeNested(v); }); return map; }
+    if (value is List) return value.map(_serializeNested).toList();
+    return value.toString();
+  }
+
+  static Future<void> _restoreItem(Box box, String boxName, Map<String, dynamic> item) async {
+    final key = item['key']?.toString() ?? item['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString();
+
+    try {
+      if (item.containsKey('_raw')) { await box.put(key, item['_raw']); return; }
+      if (item.containsKey('_dateTime')) { await box.put(key, DateTime.tryParse(item['_dateTime']?.toString() ?? '') ?? DateTime.now()); return; }
+      if (item.containsKey('_list')) { await box.put(key, List.from(item['_list'] as List)); return; }
+
+      switch (boxName) {
+        case 'accounts':
+          final obj = Account(
+            id: item['id'].toString(), name: item['name'].toString(),
+            type: item['type']?.toString() ?? '', isSystem: item['isSystem'] as bool? ?? false, // <-- تم التعديل هنا
+          );
+          await box.put(obj.id, obj);
+          break;
+        case 'journal_entries':
+          final linesList = item['lines'] as List<dynamic>? ?? [];
+          final lines = linesList.map((l) => JournalEntryLine(
+            accountId: l['accountId'].toString(), debit: (l['debit'] as num?)?.toDouble() ?? 0.0, credit: (l['credit'] as num?)?.toDouble() ?? 0.0, partyId: l['partyId']?.toString(), note: l['note']?.toString(),
+          )).toList();
+          final obj = JournalEntry(
+            id: item['id'].toString(), date: DateTime.tryParse(item['date']?.toString() ?? '') ?? DateTime.now(),
+            referenceType: item['referenceType']?.toString() ?? '', referenceId: item['referenceId']?.toString() ?? '', description: item['description']?.toString() ?? '', lines: lines, // <-- تم التعديل هنا
+          );
+          await box.put(obj.id, obj);
+          break;
+
+        case 'customers':
+          final obj = Customer( id: item['id'].toString().trim(), name: item['name'] as String? ?? '', phone: item['phone'] as String?, email: item['email'] as String?, address: item['address'] as String?, balance: (item['balance'] as num?)?.toDouble() ?? 0.0, notes: item['notes'] as String?, createdAt: DateTime.tryParse(item['createdAt']?.toString() ?? '') ?? DateTime.now(), updatedAt: item['updatedAt'] != null ? DateTime.tryParse(item['updatedAt'].toString()) : null ); await box.put(obj.id, obj); break;
+        case 'suppliers':
+          final obj = Supplier( id: item['id'].toString().trim(), name: item['name'] as String? ?? '', phone: item['phone'] as String?, email: item['email'] as String?, address: item['address'] as String?, balance: (item['balance'] as num?)?.toDouble() ?? 0.0, notes: item['notes'] as String?, createdAt: DateTime.tryParse(item['createdAt']?.toString() ?? '') ?? DateTime.now(), updatedAt: item['updatedAt'] != null ? DateTime.tryParse(item['updatedAt'].toString()) : null ); await box.put(obj.id, obj); break;
+        case 'products':
+          final obj = Product( id: item['id'].toString().trim(), name: item['name'] as String? ?? '', barcode: item['barcode'] as String? ?? '', category: item['category'] as String? ?? '', quantity: (item['quantity'] as num?)?.toInt() ?? 0, purchasePrice: (item['purchasePrice'] as num?)?.toDouble() ?? 0.0, salePrice: (item['salePrice'] as num?)?.toDouble() ?? 0.0, wholesalePrice: (item['wholesalePrice'] as num?)?.toDouble() ?? 0.0, unit: item['unit'] as String?, minStock: (item['minStock'] as num?)?.toInt() ?? 0, notes: item['notes'] as String?, createdAt: item['createdAt'] != null ? DateTime.tryParse(item['createdAt'].toString()) : null, updatedAt: item['updatedAt'] != null ? DateTime.tryParse(item['updatedAt'].toString()) : null ); await box.put(obj.id, obj); break;
+        case 'invoices':
+          final obj = Invoice( id: item['id'].toString().trim(), invoiceNo: item['invoiceNo'], date: DateTime.tryParse(item['date']?.toString() ?? '') ?? DateTime.now(), customerId: item['customerId'] as String? ?? '', customerName: item['customerName'] as String?, type: item['type'] as String? ?? '', subtotal: (item['subtotal'] as num?)?.toDouble() ?? 0.0, discount: (item['discount'] as num?)?.toDouble() ?? 0.0, tax: (item['tax'] as num?)?.toDouble() ?? 0.0, total: (item['total'] as num?)?.toDouble() ?? 0.0, notes: item['notes'] as String?, createdAt: DateTime.tryParse(item['createdAt']?.toString() ?? '') ?? DateTime.now() ); await box.put(obj.id, obj); break;
+        case 'expenses':
+          final obj = Expense( id: item['id'].toString().trim(), date: item['date'] != null ? (DateTime.tryParse(item['date'].toString()) ?? DateTime.now()) : DateTime.now(), category: item['category'] as String? ?? '', amount: (item['amount'] as num?)?.toDouble() ?? 0.0, note: item['note'] as String? ); await box.put(obj.id, obj); break;
+        case 'payments':
+          final obj = Payment( id: item['id']?.toString() ?? '', date: item['date'] != null ? (DateTime.tryParse(item['date'].toString()) ?? DateTime.now()) : DateTime.now(), type: item['type']?.toString() ?? Payment.typeReceipt, partyType: item['partyType']?.toString() ?? Payment.partyGeneral, partyId: item['partyId']?.toString(), method: item['method']?.toString() ?? Payment.methodCash, amount: (item['amount'] as num?)?.toDouble() ?? 0.0, note: item['note']?.toString(), invoiceId: item['invoiceId']?.toString() ); await box.put(obj.id, obj); break;
+        case 'assets':
+          final obj = Asset( id: item['id'].toString().trim(), name: item['name'] as String? ?? '', cost: (item['cost'] as num?)?.toDouble() ?? 0.0, usefulLifeMonths: (item['usefulLifeMonths'] as num?)?.toInt() ?? 12, purchaseDate: item['purchaseDate'] != null ? (DateTime.tryParse(item['purchaseDate'].toString()) ?? DateTime.now()) : DateTime.now(), notes: item['notes'] as String?, category: item['category'] as String? ); await box.put(obj.id, obj); break;
+        
+        case 'partners': final cleanPartner = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, jsonEncode(cleanPartner)); break;
+        case 'partnercapitallog': final cleanLog = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, jsonEncode(cleanLog)); break;
+        case 'box': final cleanBox = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, cleanBox); break;
+        case 'invoiceitems': final cleanItem = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, cleanItem); break;
+        case 'settings': final cleanSettings = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, cleanSettings); break;
+        default: final cleanItem = Map<String, dynamic>.from(item)..remove('key'); await box.put(key, cleanItem); break;
+      }
+    } catch (e) {
+      debugPrint('restore item error in $boxName: $e');
     }
   }
 }

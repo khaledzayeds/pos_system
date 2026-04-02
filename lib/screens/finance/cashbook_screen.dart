@@ -91,10 +91,10 @@ class _CashbookScreenState extends State<CashbookScreen> {
                 ),
                 child: Column(
                   children: [
-                    Row(
+                    const Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'الرصيد الحالي',
                           style: TextStyle(
                             color: Colors.white70,
@@ -102,7 +102,7 @@ class _CashbookScreenState extends State<CashbookScreen> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const Icon(Icons.account_balance_wallet, color: Colors.white70, size: 20),
+                        Icon(Icons.account_balance_wallet, color: Colors.white70, size: 20),
                       ],
                     ),
                     const SizedBox(height: 8),

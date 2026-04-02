@@ -1,47 +1,44 @@
-// lib/adapters/invoice_item_adapter.dart
 import 'package:hive/hive.dart';
 import '../models/invoice_item.dart';
 
 class InvoiceItemAdapter extends TypeAdapter<InvoiceItem> {
   @override
-  final int typeId = 4; // لازم يطابق الموديل
+  final int typeId = 3; // تأكد إن الـ typeId ده فريد ومش مستخدم لأي موديل تاني
 
   @override
   InvoiceItem read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    final fields = <int, dynamic>{};
+    for (int i = 0; i < numOfFields; i++) {
+      fields[reader.readByte()] = reader.read();
+    }
 
-    // معالجة آمنة للـ costPrice
-    double costPrice = 0.0;
-    if (fields[7] != null) {
-      final value = fields[7];
-      if (value is double) {
-        costPrice = value;
-      } else if (value is int) {
-        costPrice = value.toDouble();
-      } else {
-        costPrice = double.tryParse(value.toString()) ?? 0.0;
-      }
+    // معالجة آمنة للأرقام عشان لو جاية String أو int متعملش كراش
+    double toDouble(dynamic val) {
+      if (val == null) return 0.0;
+      if (val is double) return val;
+      if (val is int) return val.toDouble();
+      if (val is String) return double.tryParse(val) ?? 0.0;
+      return 0.0;
     }
 
     return InvoiceItem(
-      id: fields[0] as String,
-      invoiceId: fields[1] as String,
-      productId: fields[2] as String,
+      id: fields[0] as String? ?? '',
+      invoiceId: fields[1] as String? ?? '',
+      productId: fields[2] as String? ?? '',
       productName: fields[3] as String?,
-      quantity: fields[4] as int,
-      price: fields[5] as double,
-      amount: fields[6] as double,
-      costPrice: costPrice,
+      quantity: fields[4] as int? ?? 0,
+      price: toDouble(fields[5]),
+      amount: toDouble(fields[6]),
+      costPrice: toDouble(fields[7]),
+      description: fields[8] as String?, // ✅ قراءة الوصف
     );
   }
 
   @override
   void write(BinaryWriter writer, InvoiceItem obj) {
     writer
-      ..writeByte(8)
+      ..writeByte(9) // عدد الحقول أصبح 9
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -57,7 +54,9 @@ class InvoiceItemAdapter extends TypeAdapter<InvoiceItem> {
       ..writeByte(6)
       ..write(obj.amount)
       ..writeByte(7)
-      ..write(obj.costPrice);
+      ..write(obj.costPrice)
+      ..writeByte(8)
+      ..write(obj.description); // ✅ كتابة الوصف
   }
 
   @override

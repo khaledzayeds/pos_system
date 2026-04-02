@@ -1,54 +1,48 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:meezan/providers/box_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/expense.dart';
-import 'box_provider.dart';
+
 
 class ExpensesProvider extends ChangeNotifier {
-  late Box<Expense> _expensesBox;
-  bool _initialized = false;
-  BoxProvider? _boxProvider;
+  late Box<Expense> expensesBox;
+  bool initialized = false;
+  BoxProvider? boxProvider;
 
-  // ✅ إرجاع قائمة مصروفات Typed مع دعم التحويل من Map (للبيانات القديمة)
   List<Expense> get expenses {
-    if (!_initialized) return [];
+    if (!initialized) return [];
 
     try {
       final convertedExpenses = <Expense>[];
 
-      for (var value in _expensesBox.values) {
+      for (var value in expensesBox.values) {
         try {
-          if (value is Expense) {
-            convertedExpenses.add(value);
-          } else if (value is Map) {
-            final map = Map<String, dynamic>.from(value as Map);
-            convertedExpenses.add(_mapToExpense(map));
-          }
-        } catch (e) {
-          debugPrint('⚠️ Skip expense item: $e');
+          convertedExpenses.add(value);
+                } catch (e) {
+          debugPrint('Skip expense item: $e');
         }
       }
 
       return convertedExpenses;
     } catch (e) {
-      debugPrint('❌ Error loading expenses: $e');
+      debugPrint('Error loading expenses: $e');
       return [];
     }
   }
 
-  // ✅ تحويل Map إلى Expense (للبيانات القديمة المخزنة كـ Map/JSON)
-  static Expense _mapToExpense(Map<String, dynamic> map) {
+  static Expense mapToExpense(Map<String, dynamic> map) {
     return Expense(
       id: map['id']?.toString() ?? '',
-      date: _toDateTime(map['date']),
+      date: toDateTime(map['date']),
       category: map['category']?.toString() ?? '',
-      amount: _toDouble(map['amount']),
+      amount: toDouble(map['amount']),
       note: map['note']?.toString(),
     );
   }
 
-  static double _toDouble(dynamic value) {
+  static double toDouble(dynamic value) {
     if (value == null) return 0.0;
     if (value is double) return value;
     if (value is int) return value.toDouble();
@@ -56,7 +50,7 @@ class ExpensesProvider extends ChangeNotifier {
     return 0.0;
   }
 
-  static DateTime _toDateTime(dynamic value) {
+  static DateTime toDateTime(dynamic value) {
     if (value == null) return DateTime.now();
     if (value is DateTime) return value;
     if (value is String) {
@@ -66,41 +60,51 @@ class ExpensesProvider extends ChangeNotifier {
         return DateTime.now();
       }
     }
-    if (value is int) {
-      return DateTime.fromMillisecondsSinceEpoch(value);
-    }
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
     return DateTime.now();
   }
 
   void setBoxProvider(BoxProvider provider) {
-    _boxProvider = provider;
+    boxProvider = provider;
   }
 
-  // ✅ تهيئة الـ Box بدون إعادة فتحه (HiveService فاتحه كـ Box<Expense>)
-  Future<void> init() async {
-    if (_initialized) return;
+  Future<void> init({bool forceReload = false}) async {
+    if (initialized && !forceReload) return;
 
     try {
-      _expensesBox = Hive.box<Expense>('expenses');
-      _initialized = true;
+      initialized = false;
+
+      if (Hive.isBoxOpen('expenses')) {
+        expensesBox = Hive.box<Expense>('expenses');
+      } else {
+        expensesBox = await Hive.openBox<Expense>('expenses');
+      }
+
+      initialized = true;
       debugPrint(
-          '✅ ExpensesProvider initialized with ${_expensesBox.length} raw items');
+        'ExpensesProvider initialized with ${expensesBox.length} raw items',
+      );
       notifyListeners();
     } catch (e) {
-      debugPrint('❌ Error initializing expenses: $e');
+      debugPrint('Error initializing expenses: $e');
     }
   }
 
-  Future<bool> addExpense({
+  Future<void> reloadExpenses() async {
+    await init(forceReload: true);
+  }
+
+  Future<bool> addExpense(void param0, {
     required DateTime date,
     required String category,
     required double amount,
     String? note,
   }) async {
-    if (!_initialized) await init();
+    if (!initialized) await init();
 
     try {
       final expenseId = const Uuid().v4();
+
       final expense = Expense(
         id: expenseId,
         date: date,
@@ -109,16 +113,15 @@ class ExpensesProvider extends ChangeNotifier {
         note: note,
       );
 
-      await _expensesBox.add(expense);
+      await expensesBox.add(expense);
 
-      // ✅ تحديث الصندوق
-      if (_boxProvider != null) {
-        await _boxProvider!.addTransaction(
+      if (boxProvider != null) {
+        await boxProvider!.addTransaction(
           type: 'out',
           amount: amount,
           source: 'expense',
           referenceId: expenseId,
-          note: 'مصروف: $category${note != null ? ' - $note' : ''}',
+          note: '$category${note != null ? ' - $note' : ''}',
           date: date,
         );
       }
@@ -132,19 +135,18 @@ class ExpensesProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteExpense(String id) async {
-    if (!_initialized) await init();
+    if (!initialized) await init();
 
     try {
-      // حذف من الصندوق أولاً
-      if (_boxProvider != null) {
-        await _boxProvider!.deleteByReference(id);
+      if (boxProvider != null) {
+        await boxProvider!.deleteByReference(id);
       }
 
-      // إيجاد الـ key داخل Box<Expense>
-      final values = _expensesBox.values.toList();
+      final values = expensesBox.values.toList();
       final index = values.indexWhere((e) => e.id == id);
+
       if (index != -1) {
-        await _expensesBox.deleteAt(index);
+        await expensesBox.deleteAt(index);
         notifyListeners();
         return true;
       }
@@ -161,29 +163,27 @@ class ExpensesProvider extends ChangeNotifier {
   }
 
   double getTotalByCategory(String category) {
-    return getExpensesByCategory(category)
-        .fold(0.0, (sum, e) => sum + e.amount);
+    return getExpensesByCategory(category).fold(0.0, (sum, e) => sum + e.amount);
   }
 
   double getTotalExpenses() {
     return expenses.fold(0.0, (sum, e) => sum + e.amount);
   }
 
-  // ✅ مسح كل المصروفات + حركات الصندوق المرتبطة
   Future<void> clear() async {
-    if (!_initialized) await init();
+    if (!initialized) await init();
 
     try {
-      await _expensesBox.clear();
+      await expensesBox.clear();
 
-      if (_boxProvider != null) {
-        await _boxProvider!.clear();
+      if (boxProvider != null) {
+        await boxProvider!.clear();
       }
 
-      debugPrint('✅ All expenses cleared!');
+      debugPrint('All expenses cleared!');
       notifyListeners();
     } catch (e) {
-      debugPrint('❌ Error clearing expenses: $e');
+      debugPrint('Error clearing expenses: $e');
     }
   }
 

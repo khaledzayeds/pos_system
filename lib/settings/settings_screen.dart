@@ -1,22 +1,30 @@
-// lib/screens/settings_screen.dart
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/products_provider.dart';
-import '../providers/customers_provider.dart';
-import '../providers/suppliers_provider.dart';
-import '../providers/invoices_provider.dart';
-import '../providers/box_provider.dart';
-import '../providers/expenses_provider.dart';
-import '../services/backup_service.dart';
+import '../../providers/products_provider.dart';
+import '../../providers/customers_provider.dart';
+import '../../providers/suppliers_provider.dart';
+import '../../providers/invoices_provider.dart';
+import '../../providers/ledger_provider.dart';
+import '../../services/backup_service.dart';
+
+import '../providers/assets_provider.dart';
 import 'company_settings_screen.dart';
+import 'printer_settings_screen.dart';
+import 'backup_screen.dart';
+
+const _kBg      = Color(0xFFF3F8FB);
+const _kSurface = Color(0xFFFFFFFF);
+const _kBorder  = Color(0xFFDCE6EC);
+const _kText1   = Color(0xFF37474F);
+const _kText2   = Color(0xFF78909C);
+const _kBlue    = Color(0xFF1E88E5);
+const _kRed     = Color(0xFFE53935);
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({Key? key}) : super(key: key);
+  const SettingsScreen({super.key});
 
-  // دالة عامة لمسح أي Box عادي (مش typed من HiveService كموديل)
   Future<void> _clearBox(String boxName) async {
     try {
       if (Hive.isBoxOpen(boxName)) {
@@ -25,467 +33,262 @@ class SettingsScreen extends StatelessWidget {
         final box = await Hive.openBox(boxName);
         await box.clear();
       }
-      debugPrint('Box $boxName cleared');
     } catch (e) {
       debugPrint('Error clearing box $boxName: $e');
-      rethrow;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _kBg,
       appBar: AppBar(
-        title: const Text('الإعدادات'),
-        backgroundColor: Colors.grey[800],
+        title: const Text('الإعدادات العامة', style: TextStyle(color: _kText1, fontWeight: FontWeight.bold, fontSize: 17)),
+        backgroundColor: Colors.white,
+        foregroundColor: _kText1,
+        elevation: 0,
+        centerTitle: true,
       ),
       body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         children: [
-          _buildSectionHeader('إعدادات الشركة'),
-          _buildSettingItem(
-            icon: Icons.business,
-            title: 'بيانات الشركة',
-            subtitle: 'الاسم، العنوان، الشعار',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CompanySettingsScreen()),
+          // 1. إعدادات النظام
+          _buildSectionTitle('إعدادات النظام'),
+          _buildSettingsGroup([
+            _buildListTile(
+              icon: Icons.business_rounded, color: Colors.indigo, title: 'بيانات الشركة والفاتورة', subtitle: 'الاسم، العنوان، الشعار',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompanySettingsScreen())),
             ),
-          ),
-          const Divider(height: 32),
-
-          _buildSectionHeader('النسخ الاحتياطي'),
-          _buildSettingItem(
-            icon: Icons.backup,
-            title: 'نسخ احتياطي للبيانات',
-            subtitle: 'حفظ نسخة من كل البيانات',
-            onTap: () => _createBackup(context),
-          ),
-          _buildSettingItem(
-            icon: Icons.restore,
-            title: 'استعادة البيانات',
-            subtitle: 'استيراد نسخة احتياطية (سيتم إغلاق التطبيق بعد الاستعادة)',
-            onTap: () => _restoreBackup(context),
-          ),
-          const Divider(height: 32),
-
-          _buildSectionHeader('إدارة البيانات'),
-          _buildSettingItem(
-            icon: Icons.inventory_2,
-            title: 'حذف المنتجات فقط',
-            subtitle: 'سيحذف كل المنتجات والمخزون',
-            onTap: () => _clearProductsOnly(context),
-            isDestructive: true,
-          ),
-          _buildSettingItem(
-            icon: Icons.people,
-            title: 'حذف العملاء والموردين',
-            subtitle: 'سيحذف كل العملاء والموردين',
-            onTap: () => _clearPartiesOnly(context),
-            isDestructive: true,
-          ),
-          _buildSettingItem(
-            icon: Icons.receipt,
-            title: 'حذف الفواتير فقط',
-            subtitle: 'سيحذف كل الفواتير والمعاملات',
-            onTap: () => _clearInvoicesOnly(context),
-            isDestructive: true,
-          ),
-          _buildSettingItem(
-            icon: Icons.money_off,
-            title: 'حذف المصروفات',
-            subtitle: 'سيحذف كل المصروفات',
-            onTap: () => _clearExpensesOnly(context),
-            isDestructive: true,
-          ),
-          _buildSettingItem(
-            icon: Icons.account_balance_wallet,
-            title: 'حذف الصندوق',
-            subtitle: 'سيحذف كل حركات الصندوق',
-            onTap: () => _clearBoxOnly(context),
-            isDestructive: true,
-          ),
-          const Divider(height: 32),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ElevatedButton.icon(
-              onPressed: () => _clearAllData(context),
-              icon: const Icon(Icons.delete_forever),
-              label: const Text('حذف كل البيانات وبدء من جديد'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red[700],
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
+            const Divider(height: 1, color: _kBorder, indent: 50),
+            _buildListTile(
+              icon: Icons.print_rounded, color: Colors.teal, title: 'إعدادات الطباعة', subtitle: 'تفعيل الطابعة، حجم الورق، واسم الطابعة',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrinterSettingsScreen())),
             ),
-          ),
-          const SizedBox(height: 16),
-
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.blue[50],
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue[200]!),
-            ),
-            child: Text(
-              '💡 نصيحة: قم بعمل نسخة احتياطية قبل حذف البيانات',
-              style: TextStyle(fontSize: 14, color: Colors.blue[700]),
-            ),
-          ),
+          ]),
           const SizedBox(height: 24),
+
+          // 2. تأمين البيانات
+          _buildSectionTitle('تأمين البيانات'),
+          _buildSettingsGroup([
+            _buildListTile(
+              icon: Icons.cloud_sync_rounded, color: _kBlue, title: 'النسخ الاحتياطي والاستعادة', subtitle: 'حفظ واسترجاع ملفات آمنة',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen())),
+            ),
+          ]),
+          const SizedBox(height: 24),
+
+          // 3. منطقة الخطر (إدارة البيانات)
+          _buildSectionTitle('إدارة البيانات (منطقة الخطر)', isDanger: true),
+          _buildSettingsGroup([
+            _buildListTile(
+              icon: Icons.inventory_2_rounded, color: _kRed, title: 'حذف المنتجات فقط',
+              onTap: () => _clearProductsOnly(context), isDanger: true,
+            ),
+            const Divider(height: 1, color: _kBorder, indent: 50),
+            _buildListTile(
+              icon: Icons.people_alt_rounded, color: _kRed, title: 'حذف العملاء والموردين',
+              onTap: () => _clearPartiesOnly(context), isDanger: true,
+            ),
+            const Divider(height: 1, color: _kBorder, indent: 50),
+            _buildListTile(
+              icon: Icons.receipt_long_rounded, color: _kRed, title: 'حذف الفواتير فقط',
+              onTap: () => _clearInvoicesOnly(context), isDanger: true,
+            ),
+            const Divider(height: 1, color: _kBorder, indent: 50),
+            _buildListTile(
+              icon: Icons.delete_forever_rounded, color: _kRed, title: 'حذف القيود المالية (تصفير المحاسبة)',
+              onTap: () => _clearLedgerOnly(context), isDanger: true,
+            ),
+          ]),
+          const SizedBox(height: 20),
+
+          // زر إعادة ضبط المصنع
+          ElevatedButton.icon(
+            onPressed: () => _showFactoryResetDialog(context),
+            icon: const Icon(Icons.warning_rounded, size: 20),
+            label: const Text('إعادة ضبط المصنع (تصفير شامل)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _kRed.withOpacity(0.1),
+              foregroundColor: _kRed,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: _kRed.withOpacity(0.3))),
+            ),
+          ),
+          const SizedBox(height: 40),
         ],
       ),
     );
   }
 
-  // ---------- UI Helpers ----------
-
-  Widget _buildSectionHeader(String title) {
+  // ─── WIDGETS ───
+  Widget _buildSectionTitle(String title, {bool isDanger = false}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: Colors.grey[700],
-        ),
+      padding: const EdgeInsets.only(left: 8, right: 8, bottom: 8),
+      child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isDanger ? _kRed : _kText2, letterSpacing: 0.5)),
+    );
+  }
+
+  Widget _buildSettingsGroup(List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(color: _kSurface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _kBorder), boxShadow: const [BoxShadow(color: Color(0x04000000), blurRadius: 8, offset: Offset(0, 3))]),
+      child: Column(children: children),
+    );
+  }
+
+  Widget _buildListTile({required IconData icon, required Color color, required String title, String? subtitle, required VoidCallback onTap, bool isDanger = false}) {
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+        child: Icon(icon, color: color, size: 20),
+      ),
+      title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isDanger ? _kRed : _kText1)),
+      subtitle: subtitle != null ? Text(subtitle, style: const TextStyle(fontSize: 11, color: _kText2)) : null,
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: _kBorder),
+    );
+  }
+
+  // ─── LOGIC & DIALOGS ───
+  Future<bool?> _showConfirm(BuildContext context, String title, String msg) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(children: [const Icon(Icons.warning_amber_rounded, color: _kRed), const SizedBox(width: 8), Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))]),
+        content: Text(msg, style: const TextStyle(fontSize: 13, color: _kText1)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء', style: TextStyle(color: _kText2))),
+          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _kRed, foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx, true), child: const Text('نعم، احذف')),
+        ],
       ),
     );
   }
 
-  Widget _buildSettingItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    bool isDestructive = false,
-  }) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: ListTile(
-        leading: Icon(icon, color: isDestructive ? Colors.red : Colors.grey[700]),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isDestructive ? Colors.red : Colors.black,
-          ),
-        ),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: Icon(Icons.arrow_forward_ios, size: 18, color: Colors.grey[500]),
-        onTap: onTap,
-      ),
-    );
-  }
-
-  // ---------- Backup ----------
-
-  Future<void> _createBackup(BuildContext context) async {
-    try {
-      _showLoading(context, 'جاري إنشاء النسخة الاحتياطية...');
-      final filePath = await BackupService.createBackup();
-      Navigator.pop(context);
-
-      if (filePath != null && context.mounted) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('✓ تم إنشاء النسخة الاحتياطية'),
-            content: const Text('هل تريد مشاركة النسخة الاحتياطية؟'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('لاحقاً'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  await BackupService.shareBackup(filePath);
-                },
-                child: const Text('مشاركة'),
-              ),
-            ],
-          ),
-        );
-      }
-    } catch (e) {
-      Navigator.pop(context);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  Future<void> _restoreBackup(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'استعادة النسخة الاحتياطية',
-      'سيتم استبدال كل البيانات الحالية!\nسيتم إغلاق التطبيق بعد الاستعادة.\nهل أنت متأكد؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      _showLoading(context, 'جاري استعادة البيانات...');
-      final success = await BackupService.restoreBackup();
-      Navigator.pop(context);
-
-      if (!context.mounted) return;
-
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✓ تم استعادة البيانات - سيتم إغلاق التطبيق الآن'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 3),
-          ),
-        );
-        await Future.delayed(const Duration(seconds: 3));
-        SystemNavigator.pop();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('فشل في استعادة البيانات'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } catch (e) {
-      Navigator.pop(context);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  void _showLoading(BuildContext context, String message) {
+  void _showFactoryResetDialog(BuildContext context) {
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        content: Row(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(children: [
+          Icon(Icons.dangerous_rounded, color: _kRed, size: 28),
+          SizedBox(width: 8),
+          Text('تصفير النظام بالكامل', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _kRed)),
+        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: 16),
-            Expanded(child: Text(message)),
+            const Text('تحذير: سيتم مسح جميع المنتجات، العملاء، الفواتير، والقيود المحاسبية. سيعود البرنامج فارغاً تماماً.', style: TextStyle(fontSize: 13, color: _kText1, height: 1.5)),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.blue.shade200)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(children: [
+                    Icon(Icons.lightbulb_outline, color: Colors.blue, size: 18),
+                    SizedBox(width: 6),
+                    Text('نصيحة هامة!', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 12)),
+                  ]),
+                  const SizedBox(height: 6),
+                  const Text('ننصح بأخذ نسخة احتياطية قبل التصفير للرجوع إليها وقت الحاجة.', style: TextStyle(fontSize: 11, color: Colors.blue)),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final path = await BackupService.createBackup();
+                        if (path != null && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم أخذ النسخة بنجاح، يمكنك الآن التصفير بأمان.'), backgroundColor: Colors.green));
+                          _showFactoryResetDialog(context); 
+                        }
+                      },
+                      icon: const Icon(Icons.cloud_download_rounded, size: 16),
+                      label: const Text('أخذ نسخة احتياطية الآن'),
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.blue, foregroundColor: Colors.white, elevation: 0),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-      ),
-    );
-  }
-
-  Future<bool?> _showConfirmDialog(
-    BuildContext context,
-    String title,
-    String message,
-  ) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(
-          message,
-          style: const TextStyle(color: Colors.red),
-        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'تأكيد',
-              style: TextStyle(color: Colors.red),
-            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: _kText2))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: _kRed, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _clearAllData(context);
+            },
+            child: const Text('نعم، مسح كل البيانات'),
           ),
         ],
       ),
     );
   }
 
-  // ---------- Clear Data (بدون أي openBox للمصروفات) ----------
-
-  Future<void> _clearAllData(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف كل البيانات',
-      'هل تريد حذف كل البيانات؟\nهذا الإجراء غير قابل للاسترجاع!',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      await _clearBox('products');
-      await _clearBox('customers');
-      await _clearBox('suppliers');
-      await _clearBox('invoices');
-      await _clearBox('invoiceitems');
-      await _clearBox('expense_categories');
-
-      // المصروفات و الصندوق عن طريق الـ Providers
-      await context.read<ExpensesProvider>().clear();
-      await context.read<BoxProvider>().clear();
-
-      if (!context.mounted) return;
-
-      context.read<ProductsProvider>().loadProducts();
-      context.read<CustomersProvider>().loadCustomers();
-      context.read<SuppliersProvider>().loadSuppliers();
-      context.read<InvoicesProvider>().loadInvoices();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✓ تم حذف كل البيانات'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
-    }
-  }
-
   Future<void> _clearProductsOnly(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف المنتجات',
-      'هل تريد حذف كل المنتجات؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
+    if (await _showConfirm(context, 'حذف المنتجات', 'هل أنت متأكد من حذف جميع المنتجات؟') == true) {
       await _clearBox('products');
-      context.read<ProductsProvider>().loadProducts();
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حذف المنتجات')),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
+      if (context.mounted) { context.read<ProductsProvider>().loadProducts(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحذف بنجاح'), backgroundColor: Colors.green)); }
     }
   }
 
   Future<void> _clearPartiesOnly(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف العملاء والموردين',
-      'هل تريد حذف كل العملاء والموردين؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      await _clearBox('customers');
-      await _clearBox('suppliers');
-
-      context.read<CustomersProvider>().loadCustomers();
-      context.read<SuppliersProvider>().loadSuppliers();
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حذف العملاء والموردين')),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
+    if (await _showConfirm(context, 'حذف العملاء والموردين', 'سيتم حذف الأسماء فقط ولن تتأثر القيود السابقة.') == true) {
+      await _clearBox('customers'); await _clearBox('suppliers');
+      if (context.mounted) { context.read<CustomersProvider>().loadCustomers(); context.read<SuppliersProvider>().loadSuppliers(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحذف بنجاح'), backgroundColor: Colors.green)); }
     }
   }
 
   Future<void> _clearInvoicesOnly(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف الفواتير',
-      'هل تريد حذف كل الفواتير؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      await _clearBox('invoices');
-      await _clearBox('invoiceitems');
-
-      context.read<InvoicesProvider>().loadInvoices();
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حذف الفواتير')),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
+    if (await _showConfirm(context, 'حذف الفواتير', 'هل أنت متأكد من حذف سجل الفواتير؟ (لن يتم حذف القيود المالية المرتبطة)') == true) {
+      await _clearBox('invoices'); await _clearBox('invoiceitems');
+      if (context.mounted) { context.read<InvoicesProvider>().loadInvoices(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الحذف بنجاح'), backgroundColor: Colors.green)); }
     }
   }
 
-  Future<void> _clearExpensesOnly(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف المصروفات',
-      'هل تريد حذف كل المصروفات؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      await context.read<ExpensesProvider>().clear();
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حذف المصروفات')),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
+  Future<void> _clearLedgerOnly(BuildContext context) async {
+    if (await _showConfirm(context, 'تصفير المحاسبة', 'هل تريد حذف جميع القيود وتصفير الصندوق وحسابات الأرباح؟') == true) {
+      if (context.mounted) {
+        await context.read<LedgerProvider>().clearData();
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تصفير المحاسبة'), backgroundColor: Colors.green));
+      }
     }
   }
 
-  Future<void> _clearBoxOnly(BuildContext context) async {
-    final confirmed = await _showConfirmDialog(
-      context,
-      'حذف الصندوق',
-      'هل تريد حذف كل حركات الصندوق؟',
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
+ Future<void> _clearAllData(BuildContext context) async {
     try {
-      await context.read<BoxProvider>().clear();
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✓ تم حذف حركات الصندوق')),
-      );
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      await _clearBox('products'); 
+      await _clearBox('customers'); 
+      await _clearBox('suppliers');
+      await _clearBox('invoices'); 
+      await _clearBox('invoiceitems'); 
+      await _clearBox('partners');
+      // 🔴 شيلنا _clearBox('assets') من هنا لأنها بتعمل Error في الخلفية
+      
+      if (context.mounted) {
+        // 🔴 بننادي على دوال التصفير المخصصة اللي متأمنة بالـ Types
+        await context.read<LedgerProvider>().clearData();
+        await context.read<AssetsProvider>().clear(); // ← السطر اللي هيحل المشكلة فوراً
+        
+        context.read<ProductsProvider>().loadProducts();
+        context.read<CustomersProvider>().loadCustomers();
+        context.read<SuppliersProvider>().loadSuppliers();
+        context.read<InvoicesProvider>().loadInvoices();
+        
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تصفير النظام بالكامل!'), backgroundColor: Colors.green));
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
     } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
-      );
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e'), backgroundColor: Colors.red));
     }
   }
 }
-

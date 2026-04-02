@@ -1,7 +1,7 @@
+// lib/adapters/box_transaction_adapter.dart
+
 import 'package:hive/hive.dart';
-
 import '../models/box_transaction.dart';
-
 
 class BoxTransactionAdapter extends TypeAdapter<BoxTransaction> {
   @override
@@ -23,13 +23,15 @@ class BoxTransactionAdapter extends TypeAdapter<BoxTransaction> {
       referenceId: fields[5] as String?,
       note: fields[6] as String?,
       partyName: fields[7] as String?,
+      // ✅ أمان تام للداتا القديمة: لو الحقل رقم 8 مش موجود، هياخد القيمة الافتراضية
+      accountId: fields[8] as String? ?? 'main_cash', 
     );
   }
 
   @override
   void write(BinaryWriter writer, BoxTransaction obj) {
     writer
-      ..writeByte(8)  // عدد الحقول
+      ..writeByte(9)  // ✅ عدد الحقول زاد بقى 9 بدل 8
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -45,7 +47,9 @@ class BoxTransactionAdapter extends TypeAdapter<BoxTransaction> {
       ..writeByte(6)
       ..write(obj.note)
       ..writeByte(7)
-      ..write(obj.partyName);
+      ..write(obj.partyName)
+      ..writeByte(8)  // ✅ الحقل الجديد
+      ..write(obj.accountId);
   }
 
   @override

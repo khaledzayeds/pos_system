@@ -262,7 +262,7 @@ class _ExportScreenState extends State<ExportScreen> {
   }
 
   // === تصدير Excel ===
-  void _exportExcel(PaymentsProvider payments, List payments_list) async {
+  void _exportExcel(PaymentsProvider payments, List paymentsList) async {
     try {
       setState(() => _isLoading = true);
 
@@ -280,7 +280,7 @@ class _ExportScreenState extends State<ExportScreen> {
       ]);
 
       // البيانات
-      for (final p in payments_list) {
+      for (final p in paymentsList) {
         sheet.appendRow([
           TextCellValue(DateFormat('yyyy-MM-dd').format(p.date)),
           TextCellValue(DateFormat('HH:mm').format(p.date)),
@@ -326,7 +326,7 @@ class _ExportScreenState extends State<ExportScreen> {
   }
 
   // === تصدير PDF ===
-  void _exportPdf(PaymentsProvider payments, List payments_list) async {
+  void _exportPdf(PaymentsProvider payments, List paymentsList) async {
   try {
     setState(() => _isLoading = true);
 
@@ -347,7 +347,7 @@ class _ExportScreenState extends State<ExportScreen> {
         margin: const pw.EdgeInsets.all(20),
         textDirection: pw.TextDirection.rtl,
         header: (context) => pw.Container(
-          decoration: pw.BoxDecoration(
+          decoration: const pw.BoxDecoration(
             border: pw.Border(
               bottom: pw.BorderSide(width: 2, color: PdfColors.teal),
             ),
@@ -381,7 +381,7 @@ class _ExportScreenState extends State<ExportScreen> {
           alignment: pw.Alignment.centerRight,
           margin: const pw.EdgeInsets.only(top: 10),
           padding: const pw.EdgeInsets.only(top: 10),
-          decoration: pw.BoxDecoration(
+          decoration: const pw.BoxDecoration(
             border: pw.Border(
               top: pw.BorderSide(width: 1, color: PdfColors.grey),
             ),
@@ -466,7 +466,7 @@ class _ExportScreenState extends State<ExportScreen> {
                 ],
               ),
               // البيانات
-              ...payments_list.map((p) {
+              ...paymentsList.map((p) {
                 return pw.TableRow(
                   children: [
                     pw.Padding(
@@ -502,7 +502,7 @@ class _ExportScreenState extends State<ExportScreen> {
                     ),
                   ],
                 );
-              }).toList(),
+              }),
             ],
           ),
           pw.SizedBox(height: 20),
@@ -638,7 +638,7 @@ class _ExportScreenState extends State<ExportScreen> {
     required ValueChanged<String?> onChanged,
   }) {
     return DropdownButtonFormField<String?>(
-      value: value,
+      initialValue: value,
       decoration: InputDecoration(
         labelText: label,
         border: OutlineInputBorder(

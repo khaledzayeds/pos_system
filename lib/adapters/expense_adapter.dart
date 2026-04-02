@@ -4,7 +4,7 @@ import '../models/expense.dart';
 
 class ExpenseAdapter extends TypeAdapter<Expense> {
   @override
-  final int typeId = 8;
+  final int typeId = 7;
 
   @override
   Expense read(BinaryReader reader) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../models/payment.dart';
 import '../providers/customers_provider.dart';
 import '../providers/invoices_provider.dart';
@@ -7,7 +8,7 @@ import '../providers/payments_provider.dart';
 import '../models/customer.dart';
 
 class CustomerAccountStatementScreen extends StatefulWidget {
-  const CustomerAccountStatementScreen({Key? key}) : super(key: key);
+  const CustomerAccountStatementScreen({super.key});
 
   @override
   State<CustomerAccountStatementScreen> createState() => _CustomerAccountStatementScreenState();
@@ -64,7 +65,7 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
       ),
       body: Column(
         children: [
-          // اختيار العميل
+          // 1. اختيار العميل
           Container(
             color: Colors.grey[100],
             padding: const EdgeInsets.all(16),
@@ -79,7 +80,7 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
                     fillColor: Colors.white,
                     labelStyle: TextStyle(color: Colors.teal[700]),
                   ),
-                  value: _selectedCustomerId,
+                  initialValue: _selectedCustomerId,
                   items: [
                     const DropdownMenuItem(value: null, child: Text('اختر عميل...')),
                     ...customersProvider.customers.map((c) {
@@ -110,12 +111,13 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
             ),
           ),
 
-          // معلومات العميل
+          // 2. كارت الرصيد
           if (customer != null) ...[
             Container(
               padding: const EdgeInsets.all(16),
               child: Card(
                 elevation: 3,
+                color: customer.balance > 0 ? Colors.red[50] : (customer.balance < 0 ? Colors.green[50] : Colors.white),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -123,16 +125,10 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'اسم العميل',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
+                          Text('اسم العميل', style: TextStyle(color: Colors.grey[700])),
                           Text(
                             customer.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
                         ],
                       ),
@@ -140,10 +136,7 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'رقم الهاتف',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
+                          Text('رقم الهاتف', style: TextStyle(color: Colors.grey[700])),
                           Text(customer.phone ?? '-'),
                         ],
                       ),
@@ -151,16 +144,13 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          Text('الرصيد الحالي', style: TextStyle(color: Colors.grey[700])),
                           Text(
-                            'الرصيد الحالي',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
-                          Text(
-                            '${(-customer.balance).toStringAsFixed(2)} ج',
+                            _getBalanceText(customer.balance),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
-                              color: (-customer.balance) > 0 ? Colors.red : Colors.green,
+                              color: customer.balance > 0 ? Colors.red : Colors.green,
                             ),
                           ),
                         ],
@@ -173,15 +163,10 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
             const Divider(height: 1),
           ],
 
-          // قائمة الفواتير والمدفوعات
+          // 3. القائمة (List)
           Expanded(
             child: customer == null
-                ? const Center(
-                    child: Text(
-                      'اختر عميل لعرض كشف حسابه',
-                      style: TextStyle(fontSize: 16, color: Colors.grey),
-                    ),
-                  )
+                ? const Center(child: Text('اختر عميل لعرض كشف حسابه', style: TextStyle(fontSize: 16, color: Colors.grey)))
                 : _buildStatementList(customer, invoicesProvider, paymentsProvider),
           ),
         ],
@@ -189,146 +174,146 @@ class _CustomerAccountStatementScreenState extends State<CustomerAccountStatemen
     );
   }
 
-Widget _buildStatementList(
-  Customer customer,
-  InvoicesProvider invoicesProvider,
-  PaymentsProvider paymentsProvider,
-) {
-  // ✅ جلب الفواتير
-  final invoices = invoicesProvider.invoices.where((inv) {
-    if (inv.customerId != customer.id) return false;
-    
-    if (_selectedDateRange != null) {
-      if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
-          !inv.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
-        return false;
-      }
-    }
-    return true;
-  }).toList();
-
-  // ✅ جلب سندات القبض والصرف معاً
-  final payments = paymentsProvider.payments.where((pay) {
-    if (pay.partyId != customer.id) return false;
-    if (pay.partyType != Payment.partyCustomer) return false;
-    
-    // ✅ قبول القبض والصرف معاً
-    if (pay.type != Payment.typeReceipt && pay.type != Payment.typePayment) return false;
-
-    if (_selectedDateRange != null) {
-      if (!pay.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
-          !pay.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
-        return false;
-      }
-    }
-    return true;
-  }).toList();
-
-  // ✅ دمج الفواتير والمدفوعات
-  final transactions = <Map<String, dynamic>>[
-    ...invoices.map((inv) => {
-      'type': 'invoice',
-      'date': inv.date,
-      'invoiceNo': inv.invoiceNo,
-      'invoiceType': inv.type,
-      'amount': inv.total,
-    }),
-    ...payments.map((pay) => {
-      'type': pay.type, // 'receipt' أو 'payment'
-      'date': pay.date,
-      'amount': pay.amount,
-    }),
-  ]..sort((a, b) => (a['date'] as DateTime).compareTo(b['date'] as DateTime));
-
-  if (transactions.isEmpty) {
-    return const Center(
-      child: Text(
-        'لا توجد عمليات في الفترة المحددة',
-        style: TextStyle(fontSize: 16, color: Colors.grey),
-      ),
-    );
+  String _getBalanceText(double balance) {
+    if (balance.abs() < 0.01) return '0.00';
+    return balance > 0 
+        ? '${balance.toStringAsFixed(2)} (عليه)' 
+        : '${balance.abs().toStringAsFixed(2)} (له)';
   }
 
-  return ListView.builder(
-    itemCount: transactions.length + 1,
-    itemBuilder: (ctx, i) {
-      if (i == 0) {
-        return Container(
-          color: Colors.teal[50],
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(flex: 2, child: Text('التاريخ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
-              Expanded(flex: 2, child: Text('البيان', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
-              Expanded(flex: 2, child: Text('النوع', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
-              Expanded(flex: 2, child: Text('المبلغ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]), textAlign: TextAlign.right)),
-            ],
+  Widget _buildStatementList(
+    Customer customer,
+    InvoicesProvider invoicesProvider,
+    PaymentsProvider paymentsProvider,
+  ) {
+    // 1. الفواتير
+    final invoices = invoicesProvider.invoices.where((inv) {
+      if (inv.customerId != customer.id) return false;
+      if (inv.type.startsWith('شراء')) return false; // تجاهل فواتير الشراء
+
+      if (_selectedDateRange != null) {
+        if (!inv.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !inv.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // 2. السندات
+    final payments = paymentsProvider.payments.where((pay) {
+      if (pay.partyId != customer.id) return false;
+      // التأكد أن النوع هو "customer"
+      if (pay.partyType != 'customer') return false; 
+      
+      if (_selectedDateRange != null) {
+        if (!pay.date.isAfter(_selectedDateRange!.start.subtract(const Duration(days: 1))) ||
+            !pay.date.isBefore(_selectedDateRange!.end.add(const Duration(days: 1)))) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // 3. الدمج
+    final transactions = <Map<String, dynamic>>[
+      ...invoices.map((inv) => {
+        'rowType': 'invoice',
+        'date': inv.date,
+        'invoiceNo': inv.invoiceNo,
+        'invoiceType': inv.type,
+        'amount': inv.total,
+      }),
+      ...payments.map((pay) => {
+        'rowType': 'payment',
+        // هنا السر: بنسحب النوع اللي متخزن في قاعدة البيانات
+        'storedType': pay.type, 
+        'date': pay.date,
+        'amount': pay.amount,
+        'note': pay.note,
+      }),
+    ]..sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+
+    if (transactions.isEmpty) {
+      return const Center(child: Text('لا توجد عمليات في الفترة المحددة', style: TextStyle(fontSize: 16, color: Colors.grey)));
+    }
+
+    return ListView.builder(
+      itemCount: transactions.length + 1,
+      itemBuilder: (ctx, i) {
+        if (i == 0) {
+          return Container(
+            color: Colors.teal[50],
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: Text('التاريخ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('البيان', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('النوع', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]))),
+                Expanded(flex: 2, child: Text('المبلغ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal[700]), textAlign: TextAlign.right)),
+              ],
+            ),
+          );
+        }
+
+        final tx = transactions[i - 1];
+        final date = tx['date'] as DateTime;
+        final rowType = tx['rowType'] as String;
+
+        String label = '';
+        String typeText = '';
+        Color amountColor = Colors.grey;
+        String sign = '';
+
+        if (rowType == 'invoice') {
+          label = '#${tx['invoiceNo']}';
+          final invType = tx['invoiceType'] as String;
+          typeText = invType.replaceAll('بيع-', '');
+          
+          if (invType == 'بيع-آجل') {
+            amountColor = Colors.red;
+            sign = '+';
+          } else if (invType == 'بيع-مرتجع') {
+            amountColor = Colors.green;
+            sign = '-';
+          } else {
+            amountColor = Colors.grey;
+            sign = '';
+          }
+        } else if (rowType == 'payment') {
+          // ✅ الحل السحري هنا:
+          // بنحول النص لحروف صغيرة وبنتأكد هل يحتوي على كلمة "receipt" ولا لأ
+          final storedType = tx['storedType']?.toString().toLowerCase().trim() ?? '';
+          
+          if (storedType.contains('receipt') || storedType.contains('قبض')) {
+            label = 'سند قبض';
+            typeText = 'تسديد';
+            amountColor = Colors.green; // أخضر
+            sign = '-';
+          } else {
+            // أي حاجة تانية بنعتبرها صرف (Payment)
+            label = 'سند صرف';
+            typeText = 'صرف';
+            amountColor = Colors.red; // أحمر
+            sign = '+';
+          }
+        }
+
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: Text('${date.day}/${date.month}/${date.year}')),
+                Expanded(flex: 2, child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
+                Expanded(flex: 2, child: Text(typeText, style: TextStyle(color: amountColor, fontWeight: FontWeight.w500))),
+                Expanded(flex: 2, child: Text('$sign${(tx['amount'] as double).toStringAsFixed(2)}', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.bold, color: amountColor))),
+              ],
+            ),
           ),
         );
-      }
-
-      final tx = transactions[i - 1];
-      final date = tx['date'] as DateTime;
-      final isInv = tx['type'] == 'invoice';
-      final isReceipt = tx['type'] == 'receipt';
-      final isPayment = tx['type'] == 'payment';
-
-      String label = '';
-      String typeText = '';
-      Color typeColor = Colors.grey;
-
-      if (isInv) {
-        label = '#${tx['invoiceNo']}';
-        typeText = tx['invoiceType'];
-        typeColor = Colors.red;
-      } else if (isReceipt) {
-        label = 'سند قبض';
-        typeText = 'دفعة';
-        typeColor = Colors.blue;
-      } else if (isPayment) {
-        label = 'سند صرف';
-        typeText = 'صرف';
-        typeColor = Colors.orange;
-      }
-
-      return Card(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(flex: 2, child: Text('${date.day}/${date.month}/${date.year}')),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  label,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  typeText,
-                  style: TextStyle(color: typeColor),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  '${isInv ? '+' : isReceipt ? '-' : '+'}${(tx['amount'] as double).toStringAsFixed(2)} ج',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isInv ? Colors.red : isReceipt ? Colors.green : Colors.orange,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-}
-
+      },
+    );
+  }
 }

@@ -8,7 +8,7 @@ import '../../providers/invoices_provider.dart';
 import '../../providers/products_provider.dart';
 
 class ExportScreen extends StatefulWidget {
-  const ExportScreen({Key? key}) : super(key: key);
+  const ExportScreen({super.key});
 
   @override
   State<ExportScreen> createState() => _ExportScreenState();

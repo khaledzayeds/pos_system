@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class UsersPerformanceReportScreen extends StatefulWidget {
-  const UsersPerformanceReportScreen({Key? key}) : super(key: key);
+  const UsersPerformanceReportScreen({super.key});
 
   @override
   State<UsersPerformanceReportScreen> createState() =>

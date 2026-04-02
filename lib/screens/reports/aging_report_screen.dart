@@ -4,7 +4,7 @@ import '../../providers/customers_provider.dart';
 import '../../providers/invoices_provider.dart';
 
 class AgingReportScreen extends StatefulWidget {
-  const AgingReportScreen({Key? key}) : super(key: key);
+  const AgingReportScreen({super.key});
 
   @override
   State<AgingReportScreen> createState() => _AgingReportScreenState();

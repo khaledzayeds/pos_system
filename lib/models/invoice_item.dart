@@ -1,7 +1,8 @@
-// lib/models/invoice_item.dart
 import 'package:hive/hive.dart';
 
-@HiveType(typeId: 4) // typeId مختلف عن Invoice
+// تأكد إنك عامل generate للـ adapter لو بتستخدم build_runner
+// أو لو بتكتب الـ adapter يدوي زي ما إحنا بنعمل، الكود ده كفاية
+@HiveType(typeId: 3)
 class InvoiceItem extends HiveObject {
   @HiveField(0)
   late String id;
@@ -25,7 +26,10 @@ class InvoiceItem extends HiveObject {
   late double amount;
 
   @HiveField(7)
-  late double costPrice; // سعر التكلفة
+  late double costPrice;
+
+  @HiveField(8)
+  String? description; // ✅ تم إضافة الحقل هنا
 
   InvoiceItem({
     required this.id,
@@ -36,6 +40,7 @@ class InvoiceItem extends HiveObject {
     required this.price,
     required this.amount,
     required this.costPrice,
+    this.description, // ✅
   });
 
   double get profit => (price - costPrice) * quantity;

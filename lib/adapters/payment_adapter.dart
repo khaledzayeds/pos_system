@@ -7,7 +7,7 @@ import '../models/payment.dart';
 class PaymentAdapter extends TypeAdapter<Payment> {
   // اختر رقماً ثابتاً وغير مستخدم لبقية الموديلات.
   @override
-  final int typeId = 7;
+  final int typeId = 5;
 
   @override
   Payment read(BinaryReader reader) {

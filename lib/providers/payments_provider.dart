@@ -21,13 +21,8 @@ class PaymentsProvider with ChangeNotifier {
 
       for (var value in _box.values) {
         try {
-          if (value is Payment) {
-            convertedPayments.add(value);
-          } else if (value is Map) {
-            final map = Map<String, dynamic>.from(value as Map);
-            convertedPayments.add(_mapToPayment(map));
-          }
-        } catch (e) {
+          convertedPayments.add(value);
+                } catch (e) {
           debugPrint('⚠️ Skip payment item: $e');
         }
       }
@@ -117,6 +112,7 @@ class PaymentsProvider with ChangeNotifier {
     return result;
   }
 
+  // ✅ تم التصحيح: استخدام paymentType بدلاً من تجاهله
   Future<Map<String, dynamic>> addPayment({
     DateTime? date,
     required String method,
@@ -125,13 +121,18 @@ class PaymentsProvider with ChangeNotifier {
     String? partyId,
     String? note,
     String? invoiceId,
-    required String paymentType,
+    required String paymentType,  // 'receipt' أو 'payment'
   }) async {
+    // ✅ حدد النوع بناءً على paymentType
+    final type = paymentType.toLowerCase().trim() == 'receipt' 
+      ? Payment.typeReceipt 
+      : Payment.typePayment;
+    
     return _add(
       Payment(
         id: newId(),
         date: date ?? DateTime.now(),
-        type: Payment.typePayment,
+        type: type,  // ✅ استخدم النوع الصحيح
         partyType: partyType,
         partyId: partyType == Payment.partyGeneral ? null : partyId,
         method: method,
@@ -153,7 +154,7 @@ class PaymentsProvider with ChangeNotifier {
       }
       await _box.put(p.id, p);
       notifyListeners();
-      return {'success': true, 'message': 'تم حفظ السند بنجاح', 'id': p.id};
+      return {'success': true, 'message': 'تم حفظ السند بنجاح', 'paymentId': p.id};
     } catch (e) {
       return {'success': false, 'message': 'فشل الحفظ: $e'};
     }

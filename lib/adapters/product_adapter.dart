@@ -26,39 +26,34 @@ class ProductAdapter extends TypeAdapter<Product> {
       notes: fields[10] as String?,
       createdAt: fields[11] as DateTime?,
       updatedAt: fields[12] as DateTime?,
+      type: fields[13] as String? ?? 'inventory',
+      isAutoBarcode: fields[14] as bool? ?? false,
+      imagePath: fields[15] as String?,
+      linkedAccountId: fields[16] as String?, // 🔴 قراءة الحقل الجديد
     );
   }
 
   @override
   void write(BinaryWriter writer, Product obj) {
     writer
-      ..writeByte(13)
-      ..writeByte(0)
-      ..write(obj.id)
-      ..writeByte(1)
-      ..write(obj.name)
-      ..writeByte(2)
-      ..write(obj.barcode)
-      ..writeByte(3)
-      ..write(obj.category)
-      ..writeByte(4)
-      ..write(obj.quantity)
-      ..writeByte(5)
-      ..write(obj.purchasePrice)
-      ..writeByte(6)
-      ..write(obj.salePrice)
-      ..writeByte(7)
-      ..write(obj.wholesalePrice)
-      ..writeByte(8)
-      ..write(obj.unit)
-      ..writeByte(9)
-      ..write(obj.minStock)
-      ..writeByte(10)
-      ..write(obj.notes)
-      ..writeByte(11)
-      ..write(obj.createdAt)
-      ..writeByte(12)
-      ..write(obj.updatedAt);
+      ..writeByte(17) // 🔴 زيادة عدد الحقول لـ 17
+      ..writeByte(0)..write(obj.id)
+      ..writeByte(1)..write(obj.name)
+      ..writeByte(2)..write(obj.barcode)
+      ..writeByte(3)..write(obj.category)
+      ..writeByte(4)..write(obj.quantity)
+      ..writeByte(5)..write(obj.purchasePrice)
+      ..writeByte(6)..write(obj.salePrice)
+      ..writeByte(7)..write(obj.wholesalePrice)
+      ..writeByte(8)..write(obj.unit)
+      ..writeByte(9)..write(obj.minStock)
+      ..writeByte(10)..write(obj.notes)
+      ..writeByte(11)..write(obj.createdAt)
+      ..writeByte(12)..write(obj.updatedAt)
+      ..writeByte(13)..write(obj.type)
+      ..writeByte(14)..write(obj.isAutoBarcode)
+      ..writeByte(15)..write(obj.imagePath)
+      ..writeByte(16)..write(obj.linkedAccountId); // 🔴 كتابة الحقل الجديد
   }
 
   @override

@@ -7,7 +7,7 @@ import '../models/supplier.dart';
 import '../models/payment.dart';
 
 class SupplierAccountStatementScreen extends StatefulWidget {
-  const SupplierAccountStatementScreen({Key? key}) : super(key: key);
+  const SupplierAccountStatementScreen({super.key});
 
   @override
   State<SupplierAccountStatementScreen> createState() => _SupplierAccountStatementScreenState();
@@ -78,7 +78,7 @@ class _SupplierAccountStatementScreenState extends State<SupplierAccountStatemen
                     fillColor: Colors.white,
                     labelStyle: TextStyle(color: Colors.indigo[700]),
                   ),
-                  value: _selectedSupplierId,
+                  initialValue: _selectedSupplierId,
                   items: [
                     const DropdownMenuItem(value: null, child: Text('اختر مورد...')),
                     ...suppliersProvider.suppliers.map((s) {

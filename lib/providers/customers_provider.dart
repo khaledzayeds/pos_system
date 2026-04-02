@@ -31,7 +31,7 @@ class CustomersProvider extends ChangeNotifier {
           if (value is Customer) {
             convertedCustomers.add(value);
           } else if (value is Map) {
-            final map = Map<String, dynamic>.from(value as Map);
+            final map = Map<String, dynamic>.from(value);
             convertedCustomers.add(_mapToCustomer(map));
           }
         } catch (e) {

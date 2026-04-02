@@ -5,7 +5,7 @@ import '../../providers/customers_provider.dart';
 import '../../models/invoice.dart';
 
 class SalesReportScreen extends StatefulWidget {
-  const SalesReportScreen({Key? key}) : super(key: key);
+  const SalesReportScreen({super.key});
 
   @override
   State<SalesReportScreen> createState() => _SalesReportScreenState();
@@ -149,7 +149,7 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           labelStyle: TextStyle(color: Colors.green[700]),
                         ),
-                        value: _selectedType,
+                        initialValue: _selectedType,
                         items: _types.map((type) {
                           return DropdownMenuItem(value: type, child: Text(type));
                         }).toList(),
@@ -166,7 +166,7 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           labelStyle: TextStyle(color: Colors.green[700]),
                         ),
-                        value: _selectedCustomerId,
+                        initialValue: _selectedCustomerId,
                         items: [
                           const DropdownMenuItem(value: null, child: Text('الكل')),
                           ...customersProvider.customers.map((c) {

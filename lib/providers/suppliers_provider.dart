@@ -31,7 +31,7 @@ class SuppliersProvider extends ChangeNotifier {
           if (value is Supplier) {
             convertedSuppliers.add(value);
           } else if (value is Map) {
-            final map = Map<String, dynamic>.from(value as Map);
+            final map = Map<String, dynamic>.from(value);
             convertedSuppliers.add(_mapToSupplier(map));
           }
         } catch (e) {

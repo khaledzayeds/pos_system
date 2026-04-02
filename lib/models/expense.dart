@@ -1,7 +1,7 @@
 // lib/models/expense.dart
 import 'package:hive/hive.dart';
 
-@HiveType(typeId: 8)
+@HiveType(typeId: 7)
 class Expense extends HiveObject {
   @HiveField(0)
   late String id;

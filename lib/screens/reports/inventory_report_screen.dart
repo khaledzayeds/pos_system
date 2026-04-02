@@ -4,7 +4,7 @@ import '../../providers/products_provider.dart';
 import '../../models/product.dart';
 
 class InventoryReportScreen extends StatefulWidget {
-  const InventoryReportScreen({Key? key}) : super(key: key);
+  const InventoryReportScreen({super.key});
 
   @override
   State<InventoryReportScreen> createState() => _InventoryReportScreenState();
